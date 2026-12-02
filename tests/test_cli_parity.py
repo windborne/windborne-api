@@ -122,7 +122,7 @@ class CliParityTests(unittest.TestCase):
 
     def test_gridded_level_and_bbox_flags(self):
         kwargs = self.invoke(
-            ['gridded', 'temperature', '2026100100', 'out.nc', '--level', '500', '--bbox', '-125,32,-114,42', '-m', 'gfs'],
+            ['gridded', 'temperature', '2026100100', 'out.nc', '--level', '500', '--bbox=-125,32,-114,42', '-m', 'gfs'],
             'get_gridded_forecast',
         )
         self.assertEqual(kwargs['variable'], 'temperature')

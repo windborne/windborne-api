@@ -274,7 +274,7 @@ def main():
     gridded_parser = subparsers.add_parser('gridded', help='Get gridded forecast for a variable')
     gridded_parser.add_argument('args', nargs='*', help='variable time output_file, or variable initialization_time forecast_hour output_file')
     gridded_parser.add_argument('-l', '--level', type=int, help='Pressure level in hPa for upper-level variables (e.g., 500, 850)')
-    gridded_parser.add_argument('--bbox', help='Region to crop to, as west,south,east,north in degrees (e.g., -125,32,-114,42)')
+    gridded_parser.add_argument('--bbox', help='Region to crop to, as west,south,east,north in degrees; use the = form so a negative west is not read as an option (e.g., --bbox=-125,32,-114,42)')
     gridded_parser.add_argument('-e', '--ens-member', help='Ensemble member, for ensemble models')
     gridded_parser.add_argument('--include-distribution', action='store_true', help='Include percentiles, standard deviation, and thresholds when available (WM6 only)')
     gridded_parser.add_argument('--include-members', action='store_true', help='Include all ensemble members when available (WM6 only)')
@@ -282,7 +282,7 @@ def main():
     gridded_parser.add_argument('--skip-mean', type=_boolean, nargs='?', const=True, help='Omit the WM6 ensemble mean (true or false)')
     gridded_parser.add_argument('--as-url', type=_boolean, nargs='?', const=True, help='Return JSON with a download URL instead of the file; use a .json output file when true')
     gridded_parser.add_argument('-m', '--model', default='wm-6', help='Forecast model (e.g., wm-6, wm-6-3km)')
-    gridded_parser.add_argument('-f', '--format', choices=['zarr', 'netcdf'], help='Download format (if omitted: .nc requests netcdf, .zarr.zip requests zarr, otherwise the model default)')
+    gridded_parser.add_argument('-f', '--format', choices=['zarr', 'netcdf'], help='Download format (if omitted: .nc requests netcdf, any other output file requests zarr)')
     gridded_parser.add_argument('--domain', help='wm-6-3km forecast domain (conus)')
 
     # OTHER

@@ -317,13 +317,9 @@ def get_point_forecasts(coordinates=None, min_forecast_time=None, max_forecast_t
     return response
 
 
-def _gridded_format_from_extension(output_file):
-    name = str(output_file).lower()
-    if name.endswith('.nc'):
-        return 'netcdf'
-    if name.endswith('.zip'):
-        return 'zarr'
-    return None
+def _gridded_format_for_output(output_file):
+    # .nc selects NetCDF; any other name gets Zarr.
+    return 'netcdf' if str(output_file).lower().endswith('.nc') else 'zarr'
 
 
 def _format_bbox(bbox):
@@ -348,11 +344,12 @@ def get_gridded_forecast(variable, time=None, initialization_time=None, forecast
         variable (str): The variable you want the forecast for
         level (int, optional): Pressure level in hPa for an upper-level variable
         output_file (str, optional): Path to save the response data. Without format,
-                    .nc requests NetCDF and .zarr.zip requests Zarr; a name without an
-                    extension gets the one matching the downloaded file.
+                    .nc requests NetCDF and any other name requests Zarr; a name without
+                    an extension gets .nc or .zarr.zip to match.
         include_distribution (bool, optional): Include percentiles, standard deviation, and thresholds when available (WM6 only)
         include_members (bool, optional): Include all ensemble members when available (WM6 only)
-        format (str, optional): netcdf or zarr; omitted uses the output_file extension, then the model's server default
+        format (str, optional): netcdf or zarr; omitted follows output_file (see above), or
+                    the model's server default when there is no output_file
         domain (str, optional): Regional domain for wm-6-3km (conus)
         as_url (bool, optional): Return JSON with a download URL instead of the file.
                     output_file must be .json in this mode; no forecast data is
@@ -413,7 +410,7 @@ def get_gridded_forecast(variable, time=None, initialization_time=None, forecast
         request_params['include_members'] = 'true'
 
     if format is None and output_file is not None and not as_url:
-        format = _gridded_format_from_extension(output_file)
+        format = _gridded_format_for_output(output_file)
     if format is not None:
         request_params["format"] = format
     if domain is not None:
@@ -442,8 +439,7 @@ def get_gridded_forecast(variable, time=None, initialization_time=None, forecast
     if output_file:
         if not silent:
             print(f"Output URL found; downloading to {output_file}...")
-        content_type = response.headers.get('Content-Type', '')
-        default_extension = '.zarr.zip' if 'zip' in content_type else '.nc'
+        default_extension = '.nc' if format == 'netcdf' else '.zarr.zip'
         download_and_save_output(output_file, response, silent=silent, default_extension=default_extension)
 
     return response
@@ -459,13 +455,14 @@ def get_full_gridded_forecast(time=None, initialization_time=None, forecast_hour
                     or compact format (YYYYMMDDHH). May be used in conjunction with forecast_hour instead of time.
         forecast_hour (int, optional): The forecast hour to get the forecast for. May be used in conjunction with initialization_time instead of time.
         output_file (str, optional): Path to save the response data. Without format,
-                    .nc requests NetCDF and .zarr.zip requests Zarr.
+                    .nc requests NetCDF and any other name requests Zarr.
         silent (bool, optional): Whether to print output
         ens_member (int, optional): The ensemble member to get the forecast for, for ensemble models
         model (str, optional): The model to get the forecast for (default wm-6)
         include_distribution (bool, optional): Include percentiles, standard deviation, and thresholds when available (WM6 only)
         include_members (bool, optional): Include all ensemble members when available (WM6 only)
-        format (str, optional): netcdf or zarr; omitted uses the output_file extension, then the model's server default
+        format (str, optional): netcdf or zarr; omitted follows output_file (see above), or
+                    the model's server default when there is no output_file
         domain (str, optional): Regional domain for wm-6-3km (conus)
         as_url (bool, optional): Return JSON with a download URL instead of the file.
                     output_file must be .json in this mode; no forecast data is
@@ -1539,9 +1536,10 @@ def get_point_forecasts_interpolated(coordinates, min_forecast_time=None, max_fo
         keys = default_keys
         headers = default_headers
         requested = []
-        if variable and forecasts and forecasts[0]:
+        first_row = next((group[0] for group in forecasts if group), None)
+        if variable and first_row:
             # Show every requested variable, including level-suffixed keys like temperature_500.
-            requested = [k for k in forecasts[0][0] if k not in ('time', 'latitude', 'longitude', 'distribution')]
+            requested = [k for k in first_row if k not in ('time', 'latitude', 'longitude', 'distribution')]
             keys = ['time', *requested, 'latitude', 'longitude']
             headers = keys
 

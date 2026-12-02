@@ -103,14 +103,20 @@ class ForecastParityTests(unittest.TestCase):
 
     def test_gridded_output_extension_selects_format(self):
         with tempfile.TemporaryDirectory() as directory:
-            for name, format in [('forecast.nc', 'netcdf'), ('forecast.zarr.zip', 'zarr')]:
-                self.request.return_value = Mock(content=b'bytes', headers={'Content-Type': 'application/octet-stream'})
-                api.get_gridded_forecast('temperature_2m', time='2026091405', model='wm-6',
-                                         output_file=str(Path(directory) / name), silent=True)
-                self.assertEqual(self.params()['format'], format)
-        api.get_gridded_forecast('temperature_2m', time='2026091405', format='zarr',
-                                 output_file=str(Path(directory) / 'explicit.nc'), silent=True)
-        self.assertEqual(self.params()['format'], 'zarr')
+            for name, format, saved in [('forecast.nc', 'netcdf', 'forecast.nc'),
+                                        ('forecast.zarr.zip', 'zarr', 'forecast.zarr.zip'),
+                                        ('forecast', 'zarr', 'forecast.zarr.zip')]:
+                with self.subTest(name=name):
+                    self.request.return_value = Mock(content=b'bytes', headers={'Content-Type': 'application/octet-stream'})
+                    api.get_gridded_forecast('temperature_2m', time='2026091405', model='gfs',
+                                             output_file=str(Path(directory) / name), silent=True)
+                    self.assertEqual(self.params()['format'], format)
+                    self.assertTrue((Path(directory) / saved).exists())
+            api.get_gridded_forecast('temperature_2m', time='2026091405', format='zarr',
+                                     output_file=str(Path(directory) / 'explicit.nc'), silent=True)
+            self.assertEqual(self.params()['format'], 'zarr')
+        api.get_gridded_forecast('temperature_2m', time='2026091405')
+        self.assertNotIn('format', self.params())
 
     def test_gridded_bbox_and_level_reach_the_request(self):
         api.get_gridded_forecast('temperature', time='2026091405', level=500, bbox=[-125, 32, -114, 42])
@@ -177,6 +183,15 @@ class ForecastParityTests(unittest.TestCase):
             api.get_point_forecasts_interpolated('40.7,-74.0', variable='temperature', level=500, model='gfs', print_response=True)
         self.assertIn('temperature_500', printed.getvalue())
         self.assertIn('-21.5', printed.getvalue())
+
+        # An empty first location must not hide the requested variable for the others.
+        self.request.return_value = {'forecasts': [[], [{
+            'time': '2026-12-02T00:00:00Z', 'latitude': 34.0, 'longitude': -118.2, 'thermal_strength': 1.25,
+        }]]}
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            api.get_point_forecasts_interpolated('40.7,-74.0;34.0,-118.2', variable='thermal_strength', print_response=True)
+        self.assertIn('thermal_strength', printed.getvalue())
+        self.assertIn('1.25', printed.getvalue())
 
     def test_interpolated_csv_spreads_distribution_into_columns(self):
         self.request.return_value = {'forecasts': [[{

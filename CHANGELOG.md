@@ -3,14 +3,16 @@
 ## 2.2.0
 
 - Model arguments default to the current WeatherMesh (`wm-6`) instead of `wm`,
-  which most API routes still resolve to the retired WeatherMesh 4. An explicit
-  `wm` is sent as `wm-6`. Station lists, station forecasts and point forecasts
-  default to MetaMesh (`mm`); `available_stations` now returns MetaMesh's full
-  station list by default.
-- Gridded forecasts accept `bbox` in Python and `--bbox` in the CLI, and the CLI
-  accepts `-l/--level`. Without `format`, an output file ending in `.nc` requests
-  NetCDF and `.zarr.zip` requests Zarr; a name without an extension gets the one
-  matching the downloaded file.
+  which most API routes still resolve to the retired WeatherMesh 4. Initialization
+  times, archived initialization times, run information, variables, gridded
+  forecasts, interpolated point forecasts and soundings, degree days and
+  degree-day calculation times also send an explicit `wm` as `wm-6`. Station
+  lists, station forecasts and point forecasts default to MetaMesh (`mm`), and
+  `available_stations` with `wm` or `mm` now returns MetaMesh's full station list.
+- Gridded forecasts accept `bbox` in Python and `--bbox` in the CLI (written as
+  `--bbox=-125,32,-114,42`), and the CLI accepts `-l/--level`. Without `format`,
+  an output file ending in `.nc` requests NetCDF and any other output file
+  requests Zarr; a name without an extension gets `.zarr.zip`.
 - Interpolated point forecasts print every requested variable, including
   level-suffixed keys such as `temperature_500`, and every distribution field.
   CSV files spread nested objects such as `distribution` into prefixed columns
