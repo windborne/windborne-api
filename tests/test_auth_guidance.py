@@ -21,5 +21,5 @@ def test_credential_errors_link_to_current_authentication_guide(client_id, api_k
 
     message = str(error.value)
     assert message.startswith(error_prefix)
-    assert 'https://api.windbornesystems.com/technical-guides/authentication/auth/' in message
+    assert 'https://api.windbornesystems.com/platform/authentication/auth/' in message
     assert '{AUTH_DOCS_URL}' not in message

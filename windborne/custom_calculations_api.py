@@ -5,7 +5,7 @@ as ``[temperature_2m(members=42)]`` and ``[temperature_2m(members)]``, and
 ``aggregate_members`` / ``aggregate_forecast_hours`` expressions. A reference
 without selectors uses the ensemble mean. Syntax and availability are validated
 by the API, not parsed locally:
-https://api.windbornesystems.com/insights/version_1/custom-calculations/about/
+https://api.windbornesystems.com/weather/version_1/custom-calculations/about/
 """
 
 import json
@@ -51,11 +51,10 @@ def calculate_gridded(calculation, initialization_time=None, *, model='wm-6',
     """Return a calculation's Zarr ZIP bytes, or download metadata with as_url=True.
 
     Omit the ISO 8601 initialization_time to use the latest complete update.
-    forecast_hours accepts an integer, a nonempty list, or {'start': 0, 'end': 12}
-    to select available hours in an inclusive range. Omit it for every available
-    hour. For wm-6, bounds may contain min_latitude/max_latitude and/or
+    forecast_hours accepts an integer or a nonempty list. Omit it for every
+    available hour. bounds may contain min_latitude/max_latitude and/or
     min_longitude/max_longitude pairs; omitted pairs leave that axis unrestricted.
-    Longitude bounds may cross the dateline. Omit bounds for wm-6-3km.
+    Longitude bounds may cross the dateline.
 
     The ZIP contains results and metadata, including model, initialization_time,
     forecast_zero, forecast_hours, calculation, output_calculations and
@@ -109,10 +108,10 @@ def calculate_points(calculation, coordinates, *, model='wm-6',
 
     coordinates is a string such as '37.77,-122.42;34.05,-118.24'. Omit the
     ISO 8601 initialization_time to use the latest complete update. forecast_hours
-    accepts an integer, a nonempty list, or {'start': 0, 'end': 12} to select
-    available hours in an inclusive range; omit it for every available hour.
+    accepts an integer or a nonempty list; omit it for every available hour.
     The complete JSON response retains coordinate order, null values,
-    output_calculations, outputs and forecast_hour_errors for skipped hours.
+    output_calculations, outputs (with each value's valid_from and valid_to)
+    and forecast_hour_errors for skipped hours.
     The API evaluates the expression on the grids before interpolating results
     to the coordinates.
     Output files must use .json. Calculation syntax and data availability are
@@ -150,9 +149,8 @@ def calculate_threshold(calculation, bounds, threshold, *,
     'at_or_above' or 'at_or_below'}, or {'kind': 'percentile', 'percentile': number,
     'direction': 'highest' or 'lowest'}.
 
-    forecast_hours accepts an integer, a nonempty list, or {'start': 0, 'end': 12}
-    to select available hours in an inclusive range; omit it for every available
-    hour. Return the full FeatureCollection with calculation metadata,
+    forecast_hours accepts an integer or a nonempty list; omit it for every
+    available hour. Return the full FeatureCollection with calculation metadata,
     the top-level threshold, each feature's output_calculation and valid-time
     bounds, and forecast_hour_errors for skipped hours.
     Output files may use .json or .geojson. The API validates bounds, thresholds

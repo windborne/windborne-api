@@ -11,7 +11,7 @@ from windborne import forecasts_api as api
     ('mm', '/models/v1/mm/point_forecast/stations', [{'station_id': 'KJFK'}]),
     ('metamesh', '/forecasts/v1/metamesh/point_forecast/stations',
      {'stations': [{'station_id': 'KJFK'}], 'metadata': {'source': 'fixture'}}),
-    ('wm', '/forecasts/v1/wm/point_forecast/stations', [{'station_id': 'KJFK'}]),
+    ('wm', '/models/v1/mm/point_forecast/stations', [{'station_id': 'KJFK'}]),
 ])
 def test_station_lists_keep_model_specific_shapes(model, path, response, tmp_path):
     # Engine deliberately keeps metamesh wrapped and mm unwrapped.

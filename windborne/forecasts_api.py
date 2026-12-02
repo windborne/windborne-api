@@ -21,17 +21,23 @@ WEATHER_API_BASE_URL = f"{API_BASE_URL}/weather/v1"
 TCS_SUPPORTED_FORMATS = ('.csv', '.json', '.geojson', '.gpx', '.kml', '.little_r')
 
 
+def _model_slug(model):
+    # Most API routes still serve the retired WeatherMesh 4 under the bare "wm"
+    # slug, so treat "wm" as the current WeatherMesh model.
+    return 'wm-6' if model == 'wm' else model
+
+
 # Run information
-def get_run_information(initialization_time=None, ens_member=None, print_response=False, model='wm', domain=None):
+def get_run_information(initialization_time=None, ens_member=None, print_response=False, model='wm-6', domain=None):
     """
     Get run information for a given model initialization.
 
     Args:
         initialization_time (str, optional): Initialization time (ISO 8601). If omitted, latest is used.
-        ens_member (str|int, optional): Ensemble member (e.g., "mean" or member number as string/int)
+        ens_member (str|int, optional): Ensemble member, for ensemble models
         print_response (bool, optional): Whether to print a formatted summary
-        model (str, optional): Forecast model (e.g., wm, wm4, wm4-intra, ecmwf-det)
-        domain (str, optional): Regional domain, such as conus or europe (WM6-3km)
+        model (str, optional): Forecast model (e.g., wm-6, wm-6-3km)
+        domain (str, optional): Regional domain for wm-6-3km (conus)
 
     Returns:
         dict: API response containing initialization_time, forecast_zero, in_progress, and available list
@@ -46,7 +52,7 @@ def get_run_information(initialization_time=None, ens_member=None, print_respons
     if domain is not None:
         params['domain'] = domain
 
-    response = make_api_request(f"{MODELS_API_BASE_URL}/{model}/run_information", params=params)
+    response = make_api_request(f"{MODELS_API_BASE_URL}/{_model_slug(model)}/run_information", params=params)
 
     if print_response and response is not None:
         print("Initialization time:", response.get('initialization_time'))
@@ -71,29 +77,29 @@ def get_run_information(initialization_time=None, ens_member=None, print_respons
                 print(f" - {hour} (created at {created_at}, archived)")
             elif created_at and not archived:
                 print(f" - {hour} (created at {created_at})")
-            elif not created_at and archived:
+            elif archived:
                 print(f" - {hour} (archived)")
             else:
-                print(f" - {hour} (archived)")
+                print(f" - {hour}")
 
     return response
 
 
 # Variables
-def get_variables(print_response=False, model='wm'):
+def get_variables(print_response=False, model='wm-6'):
     """
     Get available variables and levels for a given model.
 
     Args:
         print_response (bool, optional): Whether to print a formatted summary
-        model (str, optional): Forecast model (e.g., wm, wm4, wm4-intra, ecmwf-det)
+        model (str, optional): Forecast model (e.g., wm-6, wm-6-3km, mm)
 
     Returns:
         dict: Complete API catalog, including native and derived variables,
               levels, and available distribution selections.
     """
 
-    response = make_api_request(f"{MODELS_API_BASE_URL}/{model}/variables")
+    response = make_api_request(f"{MODELS_API_BASE_URL}/{_model_slug(model)}/variables")
 
     if print_response and response is not None:
         sfc = response.get('sfc_variables', [])
@@ -219,7 +225,7 @@ def _looks_like_station_query(query):
 
 
 # Point forecasts
-def get_point_forecasts(coordinates=None, min_forecast_time=None, max_forecast_time=None, min_forecast_hour=None, max_forecast_hour=None, initialization_time=None, output_file=None, print_response=False, model='wm', stations=None):
+def get_point_forecasts(coordinates=None, min_forecast_time=None, max_forecast_time=None, min_forecast_hour=None, max_forecast_hour=None, initialization_time=None, output_file=None, print_response=False, model='mm', stations=None):
     """
     Get point forecasts from the API.
 
@@ -236,6 +242,7 @@ def get_point_forecasts(coordinates=None, min_forecast_time=None, max_forecast_t
         output_file (str, optional): Path to save the response data
                                       Supported formats: .json, .csv
         print_response (bool, optional): Whether to print the response data
+        model (str, optional): mm (MetaMesh, the default)
     """
 
     raw_coordinates = coordinates
@@ -310,18 +317,20 @@ def get_point_forecasts(coordinates=None, min_forecast_time=None, max_forecast_t
     return response
 
 
-def _default_gridded_forecast_extension(model, format=None):
-    if format == 'netcdf':
-        return '.nc'
-    if format == 'zarr':
-        return '.zarr.zip'
-    model = model or ''
-    if model.startswith(('wm6', 'wm-6')):
-        return '.zarr.zip'
-    return '.nc'
+def _gridded_format_for_output(output_file):
+    # .nc selects NetCDF; any other name gets Zarr.
+    return 'netcdf' if str(output_file).lower().endswith('.nc') else 'zarr'
 
 
-def get_gridded_forecast(variable, time=None, initialization_time=None, forecast_hour=None, output_file=None, silent=False, ens_member=None, model='wm', level=None, include_distribution=False, include_members=False, format=None, domain=None, as_url=None, include_deterministic=None, skip_mean=None):
+def _format_bbox(bbox):
+    if bbox is None or isinstance(bbox, str):
+        return bbox
+    if len(bbox) != 4:
+        raise ValueError('bbox must contain west, south, east and north.')
+    return ','.join(str(value) for value in bbox)
+
+
+def get_gridded_forecast(variable, time=None, initialization_time=None, forecast_hour=None, output_file=None, silent=False, ens_member=None, model='wm-6', level=None, include_distribution=False, include_members=False, format=None, domain=None, as_url=None, include_deterministic=None, skip_mean=None, bbox=None):
     """
     Get gridded forecast data from the API.
     Note that this is primarily meant to be used internally by the other functions in this module.
@@ -333,16 +342,20 @@ def get_gridded_forecast(variable, time=None, initialization_time=None, forecast
                     or compact format (YYYYMMDDHH). May be used in conjunction with forecast_hour instead of time.
         forecast_hour (int, optional): The forecast hour to get the forecast for. May be used in conjunction with initialization_time instead of time.
         variable (str): The variable you want the forecast for
-        level (int, optional): The level you want the forecast for
-        output_file (str, optional): Path to save the response data
-                                      Supported formats: .nc, .zarr.zip
+        level (int, optional): Pressure level in hPa for an upper-level variable
+        output_file (str, optional): Path to save the response data. Without format,
+                    .nc requests NetCDF and any other name requests Zarr; a name without
+                    an extension gets .nc or .zarr.zip to match.
         include_distribution (bool, optional): Include percentiles, standard deviation, and thresholds when available (WM6 only)
         include_members (bool, optional): Include all ensemble members when available (WM6 only)
-        format (str, optional): netcdf or zarr; omitted uses the model's server default
-        domain (str, optional): Regional domain, such as conus or europe (WM6-3km)
-        as_url (bool, optional): Return the API's URL metadata or subset manifest instead
-                    of binary data. output_file must be .json in this mode; no archive
-                    data is downloaded. Omitted/false keeps binary download behavior.
+        format (str, optional): netcdf or zarr; omitted follows output_file (see above), or
+                    the model's server default when there is no output_file
+        domain (str, optional): Regional domain for wm-6-3km (conus)
+        as_url (bool, optional): Return JSON with a download URL instead of the file.
+                    output_file must be .json in this mode; no forecast data is
+                    downloaded. Omitted/false keeps binary download behavior.
+        bbox (str | list, optional): Region to crop to, as "west,south,east,north" in
+                    degrees or a [west, south, east, north] list. Cannot be combined with as_url.
         include_deterministic (bool, optional): Include the WM6 deterministic forecast
         skip_mean (bool, optional): Omit the ensemble mean from WM6 output
 
@@ -396,16 +409,20 @@ def get_gridded_forecast(variable, time=None, initialization_time=None, forecast
     if include_members:
         request_params['include_members'] = 'true'
 
+    if format is None and output_file is not None and not as_url:
+        format = _gridded_format_for_output(output_file)
     if format is not None:
         request_params["format"] = format
     if domain is not None:
         request_params["domain"] = domain
+    if bbox is not None:
+        request_params["bbox"] = _format_bbox(bbox)
 
     for name, value in (('as_url', as_url), ('include_deterministic', include_deterministic), ('skip_mean', skip_mean)):
         if value is not None:
             request_params[name] = str(value).lower()
 
-    response = make_api_request(f"{MODELS_API_BASE_URL}/{model}/gridded", params=request_params, as_json=as_url is True)
+    response = make_api_request(f"{MODELS_API_BASE_URL}/{_model_slug(model)}/gridded", params=request_params, as_json=as_url is True)
 
     if response is None:
         return None
@@ -422,12 +439,12 @@ def get_gridded_forecast(variable, time=None, initialization_time=None, forecast
     if output_file:
         if not silent:
             print(f"Output URL found; downloading to {output_file}...")
-        default_extension = _default_gridded_forecast_extension(model, format=format)
+        default_extension = '.nc' if format == 'netcdf' else '.zarr.zip'
         download_and_save_output(output_file, response, silent=silent, default_extension=default_extension)
 
     return response
 
-def get_full_gridded_forecast(time=None, initialization_time=None, forecast_hour=None, output_file=None, silent=False, ens_member=None, model='wm', include_distribution=False, include_members=False, format=None, domain=None, as_url=None, include_deterministic=None, skip_mean=None):
+def get_full_gridded_forecast(time=None, initialization_time=None, forecast_hour=None, output_file=None, silent=False, ens_member=None, model='wm-6', include_distribution=False, include_members=False, format=None, domain=None, as_url=None, include_deterministic=None, skip_mean=None, bbox=None):
     """
     Get gridded forecast data for all variables from the API.
 
@@ -437,18 +454,21 @@ def get_full_gridded_forecast(time=None, initialization_time=None, forecast_hour
         initialization_time (str, optional): Date in either ISO 8601 format (YYYY-MM-DDTHH:00:00)
                     or compact format (YYYYMMDDHH). May be used in conjunction with forecast_hour instead of time.
         forecast_hour (int, optional): The forecast hour to get the forecast for. May be used in conjunction with initialization_time instead of time.
-        output_file (str, optional): Path to save the response data
-                                      Supported formats: .nc, .zarr.zip
+        output_file (str, optional): Path to save the response data. Without format,
+                    .nc requests NetCDF and any other name requests Zarr.
         silent (bool, optional): Whether to print output
-        ens_member (int, optional): The ensemble member to get the forecast for
-        model (str, optional): The model to get the forecast for
+        ens_member (int, optional): The ensemble member to get the forecast for, for ensemble models
+        model (str, optional): The model to get the forecast for (default wm-6)
         include_distribution (bool, optional): Include percentiles, standard deviation, and thresholds when available (WM6 only)
         include_members (bool, optional): Include all ensemble members when available (WM6 only)
-        format (str, optional): netcdf or zarr; omitted uses the model's server default
-        domain (str, optional): Regional domain, such as conus or europe (WM6-3km)
-        as_url (bool, optional): Return the API's URL metadata or subset manifest instead
-                    of binary data. output_file must be .json in this mode; no archive
-                    data is downloaded. Omitted/false keeps binary download behavior.
+        format (str, optional): netcdf or zarr; omitted follows output_file (see above), or
+                    the model's server default when there is no output_file
+        domain (str, optional): Regional domain for wm-6-3km (conus)
+        as_url (bool, optional): Return JSON with a download URL instead of the file.
+                    output_file must be .json in this mode; no forecast data is
+                    downloaded. Omitted/false keeps binary download behavior.
+        bbox (str | list, optional): Region to crop to, as "west,south,east,north" in
+                    degrees or a [west, south, east, north] list. Cannot be combined with as_url.
         include_deterministic (bool, optional): Include the WM6 deterministic forecast
         skip_mean (bool, optional): Omit the ensemble mean from WM6 output
 
@@ -458,7 +478,7 @@ def get_full_gridded_forecast(time=None, initialization_time=None, forecast_hour
         must interpret that manifest rather than treating its URL as a filtered file.
     """
 
-    return get_gridded_forecast(variable="all", time=time, initialization_time=initialization_time, forecast_hour=forecast_hour, output_file=output_file, silent=silent, ens_member=ens_member, model=model, include_distribution=include_distribution, include_members=include_members, format=format, domain=domain, as_url=as_url, include_deterministic=include_deterministic, skip_mean=skip_mean)
+    return get_gridded_forecast(variable="all", time=time, initialization_time=initialization_time, forecast_hour=forecast_hour, output_file=output_file, silent=silent, ens_member=ens_member, model=model, include_distribution=include_distribution, include_members=include_members, format=format, domain=domain, as_url=as_url, include_deterministic=include_deterministic, skip_mean=skip_mean, bbox=bbox)
 
 
 def _tropical_cyclone_basin(basin, legacy=False):
@@ -770,12 +790,12 @@ def get_point_forecast_conditions(coordinates, hourly_interval=None, model='wm-6
     return response
 
 
-def get_initialization_times(print_response=False, ens_member=None, model='wm', domain=None):
+def get_initialization_times(print_response=False, ens_member=None, model='wm-6', domain=None):
     """
     Get available WeatherMesh initialization times (also known as cycle times).
 
-    Returns dict with keys "latest", "available", and "in_progress".
-    domain selects the WM6-3km regional domain (conus or europe).
+    Returns dict with keys "latest", "available", "in_progress", and "incomplete".
+    domain selects the wm-6-3km regional domain (conus).
     """
 
     params = {
@@ -784,26 +804,24 @@ def get_initialization_times(print_response=False, ens_member=None, model='wm', 
     if domain is not None:
         params['domain'] = domain
 
-    response = make_api_request(f"{MODELS_API_BASE_URL}/{model}/initialization_times", params=params)
+    response = make_api_request(f"{MODELS_API_BASE_URL}/{_model_slug(model)}/initialization_times", params=params)
 
-    if print_response:
-        print("Latest initialization time:", response['latest'])
-        print("Available initialization times:")
-        for time in response['available']:
-            print(f" - {time}")
-
-        print("In progress initialization times:")
-        for time in response['in_progress']:
-            print(f" - {time}")
+    if print_response and response is not None:
+        print("Latest initialization time:", response.get('latest'))
+        for key in ('available', 'in_progress', 'incomplete'):
+            print(f'{key.replace("_", " ").capitalize()} initialization times:')
+            for time in response.get(key, []):
+                print(f" - {time}")
 
     return response
 
 
-def get_archived_initialization_times(print_response=False, ens_member=None, model='wm', page_end=None, page=None, page_size=None, order=None, domain=None):
-    """Get one page of archived runs, preserving the legacy page_end filter.
+def get_archived_initialization_times(print_response=False, ens_member=None, model='wm-6', page_end=None, page=None, page_size=None, order=None, domain=None):
+    """Get one page of archived runs for wm-6 or wm-6-3km.
 
     page is zero-indexed; page_size defaults to 64 on the server (maximum 500).
-    order accepts "newest" (the server default) or "oldest".
+    order accepts "newest" (the server default) or "oldest". page_end, kept for
+    compatibility, lists only runs at or before that time.
     """
     params = {}
     if ens_member is not None:
@@ -813,13 +831,15 @@ def get_archived_initialization_times(print_response=False, ens_member=None, mod
     for name, value in [('page', page), ('page_size', page_size), ('order', order), ('domain', domain)]:
         if value is not None:
             params[name] = value
-    response = make_api_request(f"{MODELS_API_BASE_URL}/{model}/initialization_times/archive", params=params)
+    response = make_api_request(f"{MODELS_API_BASE_URL}/{_model_slug(model)}/initialization_times/archive", params=params)
 
     if print_response and response is not None:
         print("Available archived initialization times:")
         times = response.get('archived_initialization_times', []) if isinstance(response, dict) else response
         for time in times:
             print(f" - {time}")
+        if isinstance(response, dict) and 'total' in response:
+            print(f"Page {response.get('page')} (page size {response.get('page_size')}) of {response['total']} archived initialization times")
 
     return response
 
@@ -868,18 +888,19 @@ def download_and_save_output(output_file, response, silent=False, default_extens
             print(f"Error processing the file: {e}")
         return False
 
-def get_population_weighted_hdds(initialization_time=None, ens_member=None, output_file=None, print_response=False, model='wm'):
+def get_population_weighted_hdds(initialization_time=None, ens_member=None, output_file=None, print_response=False, model='wm-6'):
     """
     Get forecasted population-weighted HDDs from the API.
     Omitted initialization_time selects the latest calculated degree-day run.
     output_file supports .json or a region-by-date .csv table.
+    ens_member is ignored by the API and kept only for compatibility.
     """
     params = {}
     if initialization_time is not None and initialization_time != 'latest':
         params["initialization_time"] = parse_time(initialization_time, init_time_flag=True)
     if ens_member is not None:
         params["ens_member"] = ens_member
-    response = make_api_request(f"{WEATHER_API_BASE_URL}/events/degree_days/{model}/hdds", params=params, as_json=True)
+    response = make_api_request(f"{WEATHER_API_BASE_URL}/events/degree_days/{_model_slug(model)}/hdds", params=params, as_json=True)
     if response is None:
         return None
 
@@ -951,18 +972,19 @@ def get_population_weighted_hdds(initialization_time=None, ens_member=None, outp
     
     return response
 
-def get_population_weighted_cdds(initialization_time=None, ens_member=None, output_file=None, print_response=False, model='wm'):
+def get_population_weighted_cdds(initialization_time=None, ens_member=None, output_file=None, print_response=False, model='wm-6'):
     """
     Get forecasted population-weighted CDDs from the API.
     Omitted initialization_time selects the latest calculated degree-day run.
     output_file supports .json or a region-by-date .csv table.
+    ens_member is ignored by the API and kept only for compatibility.
     """
     params = {}
     if initialization_time is not None and initialization_time != 'latest':
         params["initialization_time"] = parse_time(initialization_time, init_time_flag=True)
     if ens_member is not None:
         params["ens_member"] = ens_member
-    response = make_api_request(f"{WEATHER_API_BASE_URL}/events/degree_days/{model}/cdds", params=params, as_json=True)
+    response = make_api_request(f"{WEATHER_API_BASE_URL}/events/degree_days/{_model_slug(model)}/cdds", params=params, as_json=True)
     if response is None:
         return None
 
@@ -1218,18 +1240,19 @@ def get_gridded_analysis(source='ecmwf_det_anl', variable=None, time=None, outpu
     return response
 
 
-def get_calculation_times_degree_days(ens_member=None, print_response=False, model='wm'):
+def get_calculation_times_degree_days(ens_member=None, print_response=False, model='wm-6'):
     """
     Get available calculation times for degree days forecasts.
 
     Returns dict with keys "available", "in_progress", "incomplete", and "latest".
+    ens_member is ignored by the API and kept only for compatibility.
     """
 
     params = {}
     if ens_member is not None:
         params["ens_member"] = ens_member
 
-    response = make_api_request(f"{MODELS_API_BASE_URL}/{model}/calculation_times/degree_days", params=params, as_json=True)
+    response = make_api_request(f"{MODELS_API_BASE_URL}/{_model_slug(model)}/calculation_times/degree_days", params=params, as_json=True)
 
     if print_response and response is not None:
         print("Latest calculation time:", response.get('latest'))
@@ -1249,22 +1272,23 @@ def get_calculation_times_degree_days(ens_member=None, print_response=False, mod
 
 
 # Station forecasts
-def get_available_stations(output_file=None, print_response=False, model='wm'):
+def get_available_stations(output_file=None, print_response=False, model='mm'):
     """
     Get the list of ASOS weather stations with station-specific forecasts.
 
     Args:
         output_file (str, optional): Path to save the response data (.json or .csv)
         print_response (bool, optional): Whether to print a formatted table
-        model (str, optional): Forecast model (e.g., wm, wm4)
+        model (str, optional): mm (MetaMesh, the default). wm is an alias for mm;
+                               metamesh returns the same stations in a wrapped object.
 
     Returns:
         list: Array of station objects with station_id, station_name, latitude, longitude
     """
-    # The mm list is unwrapped; metamesh and other legacy routes retain their
-    # existing response shapes, so only mm has an equivalent product alias.
+    # MetaMesh serves station forecasts. The legacy wm list is stale, and the
+    # metamesh route keeps its wrapped response shape.
     url = f"{FORECASTS_API_BASE_URL}/{model}/point_forecast/stations"
-    if model == 'mm':
+    if model in ('wm', 'mm'):
         url = f"{MODELS_API_BASE_URL}/mm/point_forecast/stations"
     response = make_api_request(url)
 
@@ -1280,7 +1304,7 @@ def get_available_stations(output_file=None, print_response=False, model='wm'):
     return response
 
 
-def get_station_forecast(station_id, initialization_time=None, output_file=None, print_response=False, model='wm'):
+def get_station_forecast(station_id, initialization_time=None, output_file=None, print_response=False, model='mm'):
     """
     Get the weather forecast for a specific ASOS station.
 
@@ -1290,8 +1314,8 @@ def get_station_forecast(station_id, initialization_time=None, output_file=None,
                                               If omitted, latest is used.
         output_file (str, optional): Path to save the response data (.json or .csv)
         print_response (bool, optional): Whether to print a formatted table
-        model (str, optional): wm, mm, and metamesh select current MetaMesh station
-                               forecasts; other explicit models retain their legacy routes.
+        model (str, optional): mm (MetaMesh, the default). wm and metamesh are
+                               accepted as aliases for mm.
 
     Returns:
         dict: Forecast data including station_id, latitude, longitude, model,
@@ -1353,7 +1377,7 @@ def get_station_forecast(station_id, initialization_time=None, output_file=None,
 
 
 # Interpolated sounding
-def get_interpolated_sounding(coordinates, time=None, initialization_time=None, forecast_hour=None, output_file=None, print_response=False, model='wm'):
+def get_interpolated_sounding(coordinates, time=None, initialization_time=None, forecast_hour=None, output_file=None, print_response=False, model='wm-6'):
     """
     Get an interpolated forecast sounding (vertical atmospheric profile) for a coordinate.
 
@@ -1364,7 +1388,7 @@ def get_interpolated_sounding(coordinates, time=None, initialization_time=None, 
         forecast_hour (int, optional): Forecast hour offset from initialization_time.
         output_file (str, optional): Path to save the response data (.json or .csv)
         print_response (bool, optional): Whether to print a formatted table
-        model (str, optional): Forecast model (e.g., wm, wm-5c)
+        model (str, optional): Forecast model (default wm-6)
 
     Returns:
         dict: Sounding data including initialization_time, forecast_zero, time,
@@ -1395,7 +1419,7 @@ def get_interpolated_sounding(coordinates, time=None, initialization_time=None, 
     elif time:
         params["time"] = parse_time(time)
 
-    response = make_api_request(f"{MODELS_API_BASE_URL}/{model}/point_forecast/interpolated_sounding", params=params)
+    response = make_api_request(f"{MODELS_API_BASE_URL}/{_model_slug(model)}/point_forecast/interpolated_sounding", params=params)
 
     if output_file:
         save_arbitrary_response(output_file, response, csv_data_key='data')
@@ -1414,7 +1438,7 @@ def get_interpolated_sounding(coordinates, time=None, initialization_time=None, 
     return response
 
 
-def get_point_forecasts_interpolated(coordinates, min_forecast_time=None, max_forecast_time=None, min_forecast_hour=None, max_forecast_hour=None, initialization_time=None, ens_member=None, variable=None, include_distribution=False, level=None, output_file=None, print_response=False, model='wm'):
+def get_point_forecasts_interpolated(coordinates, min_forecast_time=None, max_forecast_time=None, min_forecast_hour=None, max_forecast_hour=None, initialization_time=None, ens_member=None, variable=None, include_distribution=False, level=None, output_file=None, print_response=False, model='wm-6'):
     """
     Get interpolated point forecasts from the API.
 
@@ -1425,13 +1449,16 @@ def get_point_forecasts_interpolated(coordinates, min_forecast_time=None, max_fo
         min_forecast_hour (int, optional): Minimum forecast hour
         max_forecast_hour (int, optional): Maximum forecast hour
         initialization_time (str, optional): Initialization time (ISO 8601). If omitted, latest is used
-        ens_member (str | int, optional): Ensemble member (e.g., "mean" or 0-23)
-        variable (str, optional): Variable to retrieve (e.g., "temperature_2m"). Required when include_distribution is True. Only a single variable is allowed with include_distribution.
+        ens_member (str | int, optional): Ignored by the API; kept only for compatibility
+        variable (str, optional): Comma-separated variable(s) to retrieve instead of the default set
+                                  (e.g., "temperature_2m,dewpoint_2m"). Required when include_distribution
+                                  is True, which allows only a single variable.
         include_distribution (bool, optional): Include distribution statistics (mean, std, percentiles). WM-6 only. Requires variable to be set.
-        level (int, optional): Pressure level in hPa for upper-level variables (e.g., 500, 850)
+        level (int, optional): Pressure level in hPa for upper-level variables (e.g., 500, 850).
+                               The response keys these variables with the level appended (e.g., temperature_500).
         output_file (str, optional): Save response to .json or .csv (csv_data_key='forecasts')
         print_response (bool, optional): Print response summary to stdout
-        model (str, optional): Forecast model (e.g., wm, wm4, wm4-intra, ecmwf-det)
+        model (str, optional): Forecast model (default wm-6)
     """
 
     formatted_coordinates = coordinates
@@ -1490,7 +1517,7 @@ def get_point_forecasts_interpolated(coordinates, min_forecast_time=None, max_fo
         print("Generating interpolated point forecast...")
 
     # Note: interpolated endpoint uses underscore path: point_forecast/interpolated
-    response = make_api_request(f"{MODELS_API_BASE_URL}/{model}/point_forecast/interpolated", params=params)
+    response = make_api_request(f"{MODELS_API_BASE_URL}/{_model_slug(model)}/point_forecast/interpolated", params=params)
 
     if output_file:
         save_arbitrary_response(output_file, response, csv_data_key='forecasts')
@@ -1506,26 +1533,25 @@ def get_point_forecasts_interpolated(coordinates, min_forecast_time=None, max_fo
         default_keys = ['time', 'temperature_2m', 'dewpoint_2m', 'wind_u_10m', 'wind_v_10m', 'precipitation', 'pressure_msl', 'latitude', 'longitude']
         default_headers = ['Time', '2m Temperature (°C)', '2m Dewpoint (°C)', 'Wind U (m/s)', 'Wind V (m/s)', 'Precipitation (mm)', 'MSL Pressure (hPa)', 'Latitude', 'Longitude']
 
-        if variable and forecasts and forecasts[0]:
-            available = set(forecasts[0][0].keys()) - {'distribution'}
-            keys = [k for k in default_keys if k in available]
-            headers = [h for k, h in zip(default_keys, default_headers) if k in available]
-        else:
-            keys = default_keys
-            headers = default_headers
+        keys = default_keys
+        headers = default_headers
+        requested = []
+        first_row = next((group[0] for group in forecasts if group), None)
+        if variable and first_row:
+            # Show every requested variable, including level-suffixed keys like temperature_500.
+            requested = [k for k in first_row if k not in ('time', 'latitude', 'longitude', 'distribution')]
+            keys = ['time', *requested, 'latitude', 'longitude']
+            headers = keys
 
         for i in range(min(len(forecasts), len(unformatted_coordinates))):
             latitude, longitude = unformatted_coordinates[i].split(',')
             print(f"\nForecast for ({latitude}, {longitude})")
             print_table(forecasts[i], keys=keys, headers=headers)
 
-            if include_distribution and forecasts[i]:
-                print(f"\n  Distribution ({variable}):")
-                print(f"  {'Time':<24} {'Mean':>8} {'Std':>8} {'p01':>8} {'p05':>8} {'p10':>8} {'p25':>8} {'p75':>8} {'p90':>8} {'p95':>8} {'p99':>8}")
-                print(f"  {'-'*108}")
-                for point in forecasts[i]:
-                    dist = point.get('distribution', {})
-                    if dist:
-                        print(f"  {point.get('time', ''):<24} {dist.get('mean', ''):>8} {dist.get('std', ''):>8} {dist.get('p01', ''):>8} {dist.get('p05', ''):>8} {dist.get('p10', ''):>8} {dist.get('p25', ''):>8} {dist.get('p75', ''):>8} {dist.get('p90', ''):>8} {dist.get('p95', ''):>8} {dist.get('p99', ''):>8}")
+            distributions = [{'time': point.get('time'), **point['distribution']} for point in forecasts[i] if point.get('distribution')]
+            if distributions:
+                label = requested[0] if len(requested) == 1 else variable
+                print(f"\nDistribution ({label}):")
+                print_table(distributions, keys=list(dict.fromkeys(key for row in distributions for key in row)))
 
     return response

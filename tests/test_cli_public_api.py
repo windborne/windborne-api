@@ -246,7 +246,7 @@ def test_invalid_create_body_fails_before_a_request(tmp_path, body):
 def test_old_command_dispatch_is_unchanged():
     with patch('sys.argv', ['windborne', 'init_times']), patch.object(cli, 'get_initialization_times') as call:
         cli.main()
-    call.assert_called_once_with(print_response=True, ens_member=None, model='wm', domain=None)
+    call.assert_called_once_with(print_response=True, ens_member=None, model='wm-6', domain=None)
 
 
 def test_cli_retains_successful_webhook_result_when_output_fails(tmp_path, capsys):

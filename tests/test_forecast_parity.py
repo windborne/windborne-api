@@ -53,9 +53,9 @@ class ForecastParityTests(unittest.TestCase):
                 self.assertEqual(self.params()['domain'], 'europe')
 
     def test_gridded_explicit_format_controls_download_extension_and_flags(self):
-        self.request.return_value = Mock(content=b'forecast bytes')
         with tempfile.TemporaryDirectory() as directory:
-            for format, suffix in [('netcdf', '.nc'), ('zarr', '.zarr.zip')]:
+            for format, suffix, content_type in [('netcdf', '.nc', 'application/x-netcdf'), ('zarr', '.zarr.zip', 'application/zip')]:
+                self.request.return_value = Mock(content=b'forecast bytes', headers={'Content-Type': content_type})
                 output = str(Path(directory) / format)
                 api.get_gridded_forecast('temperature_2m', initialization_time='2026072400', forecast_hour=0,
                                          model='wm-6-3km', format=format, domain='europe', include_distribution=True,
@@ -101,8 +101,114 @@ class ForecastParityTests(unittest.TestCase):
             download.assert_not_called()
             self.request.assert_called_once()
 
+    def test_gridded_output_extension_selects_format(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for name, format, saved in [('forecast.nc', 'netcdf', 'forecast.nc'),
+                                        ('forecast.zarr.zip', 'zarr', 'forecast.zarr.zip'),
+                                        ('forecast', 'zarr', 'forecast.zarr.zip')]:
+                with self.subTest(name=name):
+                    self.request.return_value = Mock(content=b'bytes', headers={'Content-Type': 'application/octet-stream'})
+                    api.get_gridded_forecast('temperature_2m', time='2026091405', model='gfs',
+                                             output_file=str(Path(directory) / name), silent=True)
+                    self.assertEqual(self.params()['format'], format)
+                    self.assertTrue((Path(directory) / saved).exists())
+            api.get_gridded_forecast('temperature_2m', time='2026091405', format='zarr',
+                                     output_file=str(Path(directory) / 'explicit.nc'), silent=True)
+            self.assertEqual(self.params()['format'], 'zarr')
+        api.get_gridded_forecast('temperature_2m', time='2026091405')
+        self.assertNotIn('format', self.params())
+
+    def test_gridded_bbox_and_level_reach_the_request(self):
+        api.get_gridded_forecast('temperature', time='2026091405', level=500, bbox=[-125, 32, -114, 42])
+        self.assertEqual(self.params()['bbox'], '-125,32,-114,42')
+        self.assertEqual(self.params()['level'], 500)
+        api.get_full_gridded_forecast(time='2026091405', bbox='-125,32,-114,42')
+        self.assertEqual(self.params()['bbox'], '-125,32,-114,42')
+        with self.assertRaises(ValueError):
+            api.get_gridded_forecast('temperature_2m', time='2026091405', bbox=[1, 2, 3])
+
+    def test_current_weathermesh_is_the_default_and_wm_alias(self):
+        for model in (None, 'wm'):
+            kwargs = {} if model is None else {'model': model}
+            for function, path in [
+                (api.get_initialization_times, '/models/v1/wm-6/initialization_times'),
+                (api.get_run_information, '/models/v1/wm-6/run_information'),
+                (api.get_variables, '/models/v1/wm-6/variables'),
+                (api.get_archived_initialization_times, '/models/v1/wm-6/initialization_times/archive'),
+                (api.get_calculation_times_degree_days, '/models/v1/wm-6/calculation_times/degree_days'),
+                (api.get_population_weighted_hdds, '/weather/v1/events/degree_days/wm-6/hdds'),
+                (api.get_population_weighted_cdds, '/weather/v1/events/degree_days/wm-6/cdds'),
+            ]:
+                with self.subTest(function=function.__name__, model=model):
+                    self.request.return_value = None
+                    function(**kwargs)
+                    self.assertEqual(self.request.call_args.args[0], api.API_BASE_URL + path)
+            api.get_interpolated_sounding('40.7,-74.0', time='2026091405', **kwargs)
+            self.assertEqual(self.request.call_args.args[0], api.API_BASE_URL + '/models/v1/wm-6/point_forecast/interpolated_sounding')
+            api.get_point_forecasts_interpolated('40.7,-74.0', **kwargs)
+            self.assertEqual(self.request.call_args.args[0], api.API_BASE_URL + '/models/v1/wm-6/point_forecast/interpolated')
+            api.get_gridded_forecast('temperature_2m', time='2026091405', **kwargs)
+            self.assertEqual(self.request.call_args.args[0], api.API_BASE_URL + '/models/v1/wm-6/gridded')
+
+    def test_initialization_times_prints_nothing_for_a_failed_request(self):
+        self.request.return_value = None
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            self.assertIsNone(api.get_initialization_times(print_response=True, model='bogus'))
+        self.assertEqual(printed.getvalue(), '')
+
+    def test_initialization_times_prints_incomplete_runs(self):
+        self.request.return_value = {'latest': 'B', 'available': ['A', 'B'], 'in_progress': ['C'], 'incomplete': ['Z']}
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            api.get_initialization_times(print_response=True)
+        self.assertIn('Incomplete initialization times:\n - Z', printed.getvalue())
+
+    def test_interpolated_print_shows_requested_level_and_distribution(self):
+        self.request.return_value = {'forecasts': [[{
+            'time': '2026-12-02T00:00:00Z', 'latitude': 40.7, 'longitude': -74.0, 'p_type': 'snow',
+            'distribution': {'mean': 3, 'p_rain': 0.1, 'p_snow': 0.9},
+        }]]}
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            api.get_point_forecasts_interpolated('40.7,-74.0', variable='p_type', include_distribution=True, print_response=True)
+        output = printed.getvalue()
+        self.assertIn('p_type', output)
+        self.assertIn('snow', output)
+        self.assertIn('Distribution (p_type)', output)
+        self.assertIn('p_rain', output)
+        self.assertIn('0.9', output)
+
+        self.request.return_value = {'forecasts': [[{
+            'time': '2026-12-02T00:00:00Z', 'latitude': 40.7, 'longitude': -74.0, 'temperature_500': -21.5,
+        }]]}
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            api.get_point_forecasts_interpolated('40.7,-74.0', variable='temperature', level=500, model='gfs', print_response=True)
+        self.assertIn('temperature_500', printed.getvalue())
+        self.assertIn('-21.5', printed.getvalue())
+
+        # An empty first location must not hide the requested variable for the others.
+        self.request.return_value = {'forecasts': [[], [{
+            'time': '2026-12-02T00:00:00Z', 'latitude': 34.0, 'longitude': -118.2, 'thermal_strength': 1.25,
+        }]]}
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            api.get_point_forecasts_interpolated('40.7,-74.0;34.0,-118.2', variable='thermal_strength', print_response=True)
+        self.assertIn('thermal_strength', printed.getvalue())
+        self.assertIn('1.25', printed.getvalue())
+
+    def test_interpolated_csv_spreads_distribution_into_columns(self):
+        self.request.return_value = {'forecasts': [[{
+            'time': '2026-12-02T00:00:00Z', 'latitude': 40.7, 'longitude': -74.0, 'temperature_2m': 5.9,
+            'distribution': {'mean': 5.9, 'p90': 7.0},
+        }]]}
+        with tempfile.TemporaryDirectory() as directory, contextlib.redirect_stdout(io.StringIO()):
+            output = Path(directory) / 'points.csv'
+            api.get_point_forecasts_interpolated('40.7,-74.0', variable='temperature_2m', include_distribution=True, output_file=str(output))
+            with output.open(newline='') as stream:
+                row = next(csv.DictReader(stream))
+        self.assertEqual(row['distribution_mean'], '5.9')
+        self.assertEqual(row['distribution_p90'], '7.0')
+        self.assertNotIn('distribution', row)
+
     def test_gridded_explicit_false_retains_binary_download(self):
-        response = Mock(content=b'netcdf bytes')
+        response = Mock(content=b'netcdf bytes', headers={'Content-Type': 'application/x-netcdf'})
         self.request.return_value = response
         with tempfile.TemporaryDirectory() as directory:
             output = str(Path(directory) / 'forecast.nc')

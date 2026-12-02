@@ -120,6 +120,16 @@ class CliParityTests(unittest.TestCase):
                 self.assertTrue(kwargs['skip_mean'])
                 self.assertEqual(kwargs['output_file'], 'url.json')
 
+    def test_gridded_level_and_bbox_flags(self):
+        kwargs = self.invoke(
+            ['gridded', 'temperature', '2026100100', 'out.nc', '--level', '500', '--bbox=-125,32,-114,42', '-m', 'gfs'],
+            'get_gridded_forecast',
+        )
+        self.assertEqual(kwargs['variable'], 'temperature')
+        self.assertEqual(kwargs['level'], 500)
+        self.assertEqual(kwargs['bbox'], '-125,32,-114,42')
+        self.assertEqual(kwargs['model'], 'gfs')
+
     def test_gridded_level_request_error_is_not_retried_as_surface_variable(self):
         with mock.patch.object(cli, 'get_gridded_forecast', autospec=True, side_effect=ValueError('Unsupported format')) as called:
             with mock.patch('sys.argv', ['windborne', 'gridded', 'temperature', '500', '2026100100', '0', 'out.nc', '-f', 'netcdf']):
