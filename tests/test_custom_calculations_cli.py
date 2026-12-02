@@ -291,12 +291,14 @@ def test_missing_json_file_fails_before_http(http, tmp_path, capsys):
     assert 'Could not read JSON body' in capsys.readouterr().err
 
 
-def test_post_error_is_not_retried_and_does_not_create_output(http, tmp_path):
+def test_post_error_is_not_retried_and_does_not_create_output(http, tmp_path, capsys):
     request, response = http
     response.status_code = 400
     response._content = b'{"error":"No selected forecast hours can be calculated"}'
     output = tmp_path / 'points.json'
-    with pytest.raises(requests.HTTPError):
+    with pytest.raises(SystemExit) as error:
         invoke('points', {'calculation': CALCULATION, 'coordinates': COORDINATES}, '-o', str(output))
+    assert error.value.code == 1
+    assert 'No selected forecast hours can be calculated' in capsys.readouterr().err
     request.assert_called_once()
     assert not output.exists()

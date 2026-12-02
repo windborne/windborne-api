@@ -131,6 +131,13 @@ def test_legacy_get_error_return_remains_none(status):
         assert api_request.make_api_request(URL) is None
 
 
+def test_retired_get_prints_the_api_message_instead_of_a_traceback(capsys):
+    retired = response(410, {'error': 'WeatherMesh 4 has been retired'})
+    with mock.patch.object(api_request.requests, 'get', return_value=retired):
+        assert api_request.make_api_request(URL) is None
+    assert 'WeatherMesh 4 has been retired' in capsys.readouterr().out
+
+
 @pytest.mark.parametrize('status', [400, 401, 403, 404])
 def test_strict_get_http_errors_raise_without_retry(status, capsys):
     failed = response(status, {'error': 'unavailable'})

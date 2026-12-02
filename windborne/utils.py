@@ -105,6 +105,17 @@ def parse_time_utc(time):
     return normalized + 'Z'
 
 
+def _flatten_csv_row(row):
+    flat = {}
+    for key, value in row.items():
+        if isinstance(value, dict):
+            for nested_key, nested_value in value.items():
+                flat[f'{key}_{nested_key}'] = nested_value
+        else:
+            flat[key] = value
+    return flat
+
+
 def save_arbitrary_response(output_file, response, csv_data_key=None):
     """
     Save Data API response data to a file in either JSON or CSV format.
@@ -158,6 +169,10 @@ def save_arbitrary_response(output_file, response, csv_data_key=None):
             if not data:
                 print("No data available to save to CSV.")
                 return
+        # Spread nested objects, such as a forecast's distribution, into
+        # prefixed columns (distribution_mean, distribution_p_rain, ...).
+        if isinstance(data, list) and all(isinstance(item, dict) for item in data):
+            data = [_flatten_csv_row(row) for row in data]
         # If data is a list of dictionaries, write each dictionary as a row
         if isinstance(data, list) and all(isinstance(item, dict) for item in data):
             headers = list(dict.fromkeys(key for row in data for key in row))

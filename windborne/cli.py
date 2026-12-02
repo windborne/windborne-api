@@ -1,3 +1,4 @@
+import argparse
 import json
 import sys
 
@@ -216,7 +217,7 @@ def main():
     points_parser.add_argument('-mh','--min-hour', type=int, help='Minimum forecast hour')
     points_parser.add_argument('-xh','--max-hour', type=int, help='Maximum forecast hour')
     points_parser.add_argument('-i', '--init-time', help='Initialization time')
-    points_parser.add_argument('-m', '--model', default='wm', help='Forecast model (e.g., wm, wm4, wm-4.5-ens)')
+    points_parser.add_argument('-m', '--model', default='mm', help='Forecast model (default: mm, MetaMesh)')
     points_parser.add_argument('output_file', nargs='?', help='Output file')
 
     # Interpolated Points Forecast Command
@@ -227,16 +228,17 @@ def main():
     points_interpolated_parser.add_argument('-mh','--min-hour', type=int, help='Minimum forecast hour')
     points_interpolated_parser.add_argument('-xh','--max-hour', type=int, help='Maximum forecast hour')
     points_interpolated_parser.add_argument('-i', '--init-time', help='Initialization time')
-    points_interpolated_parser.add_argument('-e', '--ens-member', help='Ensemble member (eg 1 or mean)')
-    points_interpolated_parser.add_argument('-v', '--variable', help='Variable to retrieve (e.g., temperature_2m). WM-6 only. Required with --include-distribution')
+    # Ignored by the API; accepted so existing scripts keep working.
+    points_interpolated_parser.add_argument('-e', '--ens-member', help=argparse.SUPPRESS)
+    points_interpolated_parser.add_argument('-v', '--variable', help='Comma-separated variable(s) to retrieve (e.g., temperature_2m). Required with --include-distribution')
     points_interpolated_parser.add_argument('--include-distribution', action='store_true', help='Include distribution statistics (mean, std, percentiles). WM-6 only')
-    points_interpolated_parser.add_argument('-l', '--level', type=int, help='Pressure level in hPa for upper-level variables (e.g., 500, 850). WM-6 only')
-    points_interpolated_parser.add_argument('-m', '--model', default='wm', help='Forecast model (e.g., wm, wm4, wm-4.5-ens)')
+    points_interpolated_parser.add_argument('-l', '--level', type=int, help='Pressure level in hPa for upper-level variables (e.g., 500, 850)')
+    points_interpolated_parser.add_argument('-m', '--model', default='wm-6', help='Forecast model (default: wm-6)')
     points_interpolated_parser.add_argument('output_file', nargs='?', help='Output file (.csv or .json)')
 
     conditions_parser = subparsers.add_parser('point_forecast_conditions', help='Get ranked weather conditions for given point(s)')
     conditions_parser.add_argument('coordinates', help='Coordinate pairs in format "latitudeA,longitudeA;latitudeB,longitudeB"')
-    conditions_parser.add_argument('-m', '--model', default='wm-6', help='Forecast model (wm-6 or metamesh)')
+    conditions_parser.add_argument('-m', '--model', default='wm-6', help='Forecast model (wm-6 or mm)')
     conditions_parser.add_argument('--hourly-interval', type=int, choices=[1, 2, 3, 4, 6, 8], help='Hours per condition block (default 1)')
     conditions_parser.add_argument('--include-sky-state-icon', action='store_true', help='Include a sky-state icon and condition in each block (default off)')
     conditions_parser.add_argument('-mt', '--min-forecast-time', help='Return only blocks containing this time (ISO 8601 or YYYYMMDDHH, UTC if no offset) or later')
@@ -248,20 +250,20 @@ def main():
 
     # Available Stations Command
     available_stations_parser = subparsers.add_parser('available_stations', help='List all weather stations with station-specific forecasts')
-    available_stations_parser.add_argument('-m', '--model', default='wm', help='Forecast model (e.g., wm, wm4, wm-4.5-ens)')
+    available_stations_parser.add_argument('-m', '--model', default='mm', help='Forecast model (default: mm, MetaMesh)')
     available_stations_parser.add_argument('output_file', nargs='?', help='Output file (.csv or .json)')
 
     # Station Forecast Command
     station_forecast_parser = subparsers.add_parser('station_forecast', help='Get weather forecast for a specific station')
     station_forecast_parser.add_argument('station_id', help='ICAO station identifier (e.g., PANC, KJFK, SFO)')
     station_forecast_parser.add_argument('-i', '--init-time', help='Initialization time (ISO 8601)')
-    station_forecast_parser.add_argument('-m', '--model', default='wm', help='wm/mm/metamesh use MetaMesh; other explicit models retain legacy station forecasts')
+    station_forecast_parser.add_argument('-m', '--model', default='mm', help='Forecast model (default: mm, MetaMesh)')
     station_forecast_parser.add_argument('output_file', nargs='?', help='Output file (.csv or .json)')
 
     # Interpolated Sounding Command
     interpolated_sounding_parser = subparsers.add_parser('interpolated_sounding', help='Get interpolated forecast sounding for a coordinate')
     interpolated_sounding_parser.add_argument('coordinates', help='Coordinates as "latitude,longitude"')
-    interpolated_sounding_parser.add_argument('-m', '--model', default='wm', help='Forecast model (e.g., wm, wm-5c)')
+    interpolated_sounding_parser.add_argument('-m', '--model', default='wm-6', help='Forecast model (default: wm-6)')
     interpolated_sounding_parser.add_argument('-t', '--time', help='Forecast valid time (ISO 8601)')
     interpolated_sounding_parser.add_argument('-i', '--init-time', help='Initialization time (ISO 8601)')
     interpolated_sounding_parser.add_argument('-fh', '--forecast-hour', type=int, help='Forecast hour offset')
@@ -270,16 +272,18 @@ def main():
     # GRIDDED FORECASTS
     ####################################################################################################################
     gridded_parser = subparsers.add_parser('gridded', help='Get gridded forecast for a variable')
-    gridded_parser.add_argument('args', nargs='*', help='variable time output_file')
-    gridded_parser.add_argument('-e', '--ens-member', help='Ensemble member (eg 1 or mean)')
+    gridded_parser.add_argument('args', nargs='*', help='variable time output_file, or variable initialization_time forecast_hour output_file')
+    gridded_parser.add_argument('-l', '--level', type=int, help='Pressure level in hPa for upper-level variables (e.g., 500, 850)')
+    gridded_parser.add_argument('--bbox', help='Region to crop to, as west,south,east,north in degrees (e.g., -125,32,-114,42)')
+    gridded_parser.add_argument('-e', '--ens-member', help='Ensemble member, for ensemble models')
     gridded_parser.add_argument('--include-distribution', action='store_true', help='Include percentiles, standard deviation, and thresholds when available (WM6 only)')
     gridded_parser.add_argument('--include-members', action='store_true', help='Include all ensemble members when available (WM6 only)')
     gridded_parser.add_argument('--include-deterministic', type=_boolean, nargs='?', const=True, help='Include the deterministic WM6 member (true or false)')
     gridded_parser.add_argument('--skip-mean', type=_boolean, nargs='?', const=True, help='Omit the WM6 ensemble mean (true or false)')
-    gridded_parser.add_argument('--as-url', type=_boolean, nargs='?', const=True, help='Return archive URL metadata; use a .json output file when true')
-    gridded_parser.add_argument('-m', '--model', default='wm', help='Forecast model (e.g., wm, wm4, wm-4.5-ens, ecmwf-det)')
-    gridded_parser.add_argument('-f', '--format', choices=['zarr', 'netcdf'], help='Download format (model default if omitted)')
-    gridded_parser.add_argument('--domain', help='WM6-3km forecast domain')
+    gridded_parser.add_argument('--as-url', type=_boolean, nargs='?', const=True, help='Return JSON with a download URL instead of the file; use a .json output file when true')
+    gridded_parser.add_argument('-m', '--model', default='wm-6', help='Forecast model (e.g., wm-6, wm-6-3km)')
+    gridded_parser.add_argument('-f', '--format', choices=['zarr', 'netcdf'], help='Download format (if omitted: .nc requests netcdf, .zarr.zip requests zarr, otherwise the model default)')
+    gridded_parser.add_argument('--domain', help='wm-6-3km forecast domain (conus)')
 
     # OTHER
     # TCS
@@ -305,52 +309,52 @@ def main():
     # Population Weighted HDD Command
     hdd_parser = subparsers.add_parser('hdds', help='Get forecasted population-weighted heating degree days (HDDs)')
     hdd_parser.add_argument('initialization_time', nargs='?', help='Initialization time (default: latest calculated run)')
-    hdd_parser.add_argument('-e', '--ens-member', help='Ensemble member (eg 1 or mean)')
-    hdd_parser.add_argument('-m', '--model', default='wm', help='Forecast model (e.g., wm, wm4, wm-4.5-ens, ecmwf-det)')
+    hdd_parser.add_argument('-e', '--ens-member', help=argparse.SUPPRESS)  # Ignored by the API
+    hdd_parser.add_argument('-m', '--model', default='wm-6', help='Forecast model (e.g., wm-6, wm-6-3km)')
     hdd_parser.add_argument('-o', '--output', help='Output file (supports .csv and .json formats)')
 
     # Population Weighted CDD Command
     cdd_parser = subparsers.add_parser('cdds', help='Get forecasted population-weighted cooling degree days (CDDs)')
     cdd_parser.add_argument('initialization_time', nargs='?', help='Initialization time (default: latest calculated run)')
-    cdd_parser.add_argument('-e', '--ens-member', help='Ensemble member (eg 1 or mean)')
-    cdd_parser.add_argument('-m', '--model', default='wm', help='Forecast model (e.g., wm, wm4, wm-4.5-ens, ecmwf-det)')
+    cdd_parser.add_argument('-e', '--ens-member', help=argparse.SUPPRESS)  # Ignored by the API
+    cdd_parser.add_argument('-m', '--model', default='wm-6', help='Forecast model (e.g., wm-6, wm-6-3km)')
     cdd_parser.add_argument('-o', '--output', help='Output file (supports .csv and .json formats)')
 
     # Calculation Times Command (with subcommand for degree_days)
     calculation_times_parser = subparsers.add_parser('calculation_times', help='Get available calculation times')
     calculation_times_subparsers = calculation_times_parser.add_subparsers(dest='calculation_times_type', help='Calculation type')
     degree_days_parser = calculation_times_subparsers.add_parser('degree_days', help='Get available calculation times for degree days forecasts')
-    degree_days_parser.add_argument('-e', '--ens-member', help='Ensemble member (eg 1 or mean)')
-    degree_days_parser.add_argument('-m', '--model', default='wm', help='Forecast model (e.g., wm, wm4, wm-4.5-ens, ecmwf-det)')
+    degree_days_parser.add_argument('-e', '--ens-member', help=argparse.SUPPRESS)  # Ignored by the API
+    degree_days_parser.add_argument('-m', '--model', default='wm-6', help='Forecast model (e.g., wm-6, wm-6-3km)')
     cyclone_times_parser = calculation_times_subparsers.add_parser('tropical_cyclones', help='Get available tropical cyclone calculation times')
     cyclone_times_parser.add_argument('-m', '--model', default='wm-6', help='Forecast model (e.g., wm-6)')
 
     # Initialization Times Command
     initialization_times_parser = subparsers.add_parser('init_times', help='Get available initialization times for point forecasts')
-    initialization_times_parser.add_argument('-e', '--ens-member', help='Ensemble member (eg 1 or mean)')
-    initialization_times_parser.add_argument('-m', '--model', default='wm', help='Forecast model (e.g., wm, wm4, wm-4.5-ens, ecmwf-det)')
-    initialization_times_parser.add_argument('--domain', help='WM6-3km forecast domain')
+    initialization_times_parser.add_argument('-e', '--ens-member', help='Ensemble member, for ensemble models')
+    initialization_times_parser.add_argument('-m', '--model', default='wm-6', help='Forecast model (e.g., wm-6, wm-6-3km)')
+    initialization_times_parser.add_argument('--domain', help='wm-6-3km forecast domain (conus)')
 
     # Archived Initialization Times Command
     archived_initialization_times_parser = subparsers.add_parser('archived_init_times', help='Get available archived initialization times')
-    archived_initialization_times_parser.add_argument('-e', '--ens-member', help='Ensemble member (eg 1 or mean)')
-    archived_initialization_times_parser.add_argument('-m', '--model', default='wm', help='Forecast model (e.g., wm, wm4, wm-4.5-ens, ecmwf-det)')
-    archived_initialization_times_parser.add_argument('-p', '--page-end', help='End of page window (ISO 8601). Lists times back 7 days.')
+    archived_initialization_times_parser.add_argument('-e', '--ens-member', help='Ensemble member, for ensemble models')
+    archived_initialization_times_parser.add_argument('-m', '--model', default='wm-6', help='Forecast model (wm-6 or wm-6-3km)')
+    archived_initialization_times_parser.add_argument('-p', '--page-end', help='List only runs at or before this time (ISO 8601)')
     archived_initialization_times_parser.add_argument('--page', type=int, help='Page number (default 0)')
     archived_initialization_times_parser.add_argument('--page-size', type=int, help='Results per page (default 64, max 500)')
     archived_initialization_times_parser.add_argument('--order', choices=['newest', 'oldest'], help='Initialization time order (default newest)')
-    archived_initialization_times_parser.add_argument('--domain', help='WM6-3km forecast domain')
+    archived_initialization_times_parser.add_argument('--domain', help='wm-6-3km forecast domain (conus)')
 
     # Run Information Command
     run_information_parser = subparsers.add_parser('run_information', help='Get run information for a model run')
     run_information_parser.add_argument('initialization_time', nargs='?', help='Initialization time (ISO 8601; default: latest run)')
-    run_information_parser.add_argument('-e', '--ens-member', help='Ensemble member (eg 1 or mean)')
-    run_information_parser.add_argument('-m', '--model', default='wm', help='Forecast model (e.g., wm, wm4, wm-4.5-ens, ecmwf-det)')
-    run_information_parser.add_argument('--domain', help='WM6-3km forecast domain')
+    run_information_parser.add_argument('-e', '--ens-member', help='Ensemble member, for ensemble models')
+    run_information_parser.add_argument('-m', '--model', default='wm-6', help='Forecast model (e.g., wm-6, wm-6-3km)')
+    run_information_parser.add_argument('--domain', help='wm-6-3km forecast domain (conus)')
 
     # Variables Command
     variables_parser = subparsers.add_parser('variables', help='Get available variables for a model')
-    variables_parser.add_argument('-m', '--model', default='wm', help='Forecast model (e.g., wm, wm4, wm-4.5-ens, ecmwf-det)')
+    variables_parser.add_argument('-m', '--model', default='wm-6', help='Forecast model (e.g., wm-6, wm-6-3km, mm)')
 
     ####################################################################################################################
     # ANALYSIS API FUNCTIONS
@@ -719,13 +723,15 @@ def main():
             'as_url': args.as_url,
             'include_deterministic': args.include_deterministic,
             'skip_mean': args.skip_mean,
+            'bbox': args.bbox,
         }
+        if args.level is not None:
+            gridded_options['level'] = args.level
         if len(args.args) in [0,1,2]:
             print(f"To get the gridded forecast for a variable you need to provide the variable, time (or initialization time and forecast hour), and an output file.")
             print(f"\nUsage: windborne gridded variable time output_file or")
             print(f"\n       windborne gridded variable initialization_time forecast_hour output_file")
-            print(f"\n       windborne gridded variable level time output_file")
-            print(f"\n       windborne gridded variable level initialization_time forecast_hour output_file")
+            print(f"\nUse --level for upper-level variables, e.g. windborne gridded temperature time output_file --level 500")
         elif len(args.args) == 3:
             get_gridded_forecast(
                 variable=args.args[0], time=args.args[1], output_file=args.args[2],
@@ -768,10 +774,8 @@ def main():
             try:
                 int(a1)
             except ValueError:
-                # Fallback: treat like variable initialization_time forecast_hour output_file (ignore a1)
-                variable = a0
-            else:
-                variable = f"{a1}/{a0}"
+                gridded_parser.error(f'Expected a numeric level as the second argument, got {a1!r}; use --level instead.')
+            variable = f"{a1}/{a0}"
             get_gridded_forecast(
                 variable=variable, initialization_time=a2, forecast_hour=a3, output_file=a4,
                 **gridded_options

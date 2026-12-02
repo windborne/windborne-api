@@ -25,7 +25,7 @@ Set your WindBorne API key as an environment variable:
 export WB_API_KEY="your_api_key"
 ```
 
-See [Authentication](https://api.windbornesystems.com/technical-guides/authentication/auth/)
+See [Authentication](https://api.windbornesystems.com/platform/authentication/auth/)
 for how to get a key.
 
 ## Quick Start
@@ -63,17 +63,17 @@ windborne events list atmospheric_river
 
 | API Documentation | Functions |
 | --- | --- |
-| [Observations](https://api.windbornesystems.com/observations/version_1/overview) | `get_observations`, `get_super_observations`, `poll_observations`, `get_soundings`, `get_sounding` |
-| [Atlas](https://api.windbornesystems.com/atlas/version_1/overview) | `get_flying_missions`, `get_flight_path`, `get_predicted_path`, `get_current_location`, `get_constellation_status`, `get_mission_launch_site` |
-| [Point Forecasts](https://api.windbornesystems.com/forecasts/version_1/point-forecast/interpolated-point-forecast) | `get_point_forecasts_interpolated`, `get_point_forecasts`, `get_point_forecast_conditions`, `get_interpolated_sounding` |
-| [Gridded Forecasts](https://api.windbornesystems.com/forecasts/version_1/gridded-forecast/gridded-forecast) | `get_gridded_forecast`, `get_full_gridded_forecast` |
-| [Forecast Availability](https://api.windbornesystems.com/forecasts/version_1/forecast-availability/initialization-times) | `get_initialization_times`, `get_archived_initialization_times`, `get_run_information`, `get_variables`, `get_available_stations` |
-| [Weather Context](https://api.windbornesystems.com/forecasts/version_1/context/weather-context) | `get_weather_context`, `get_climatology`, `get_climatology_summary`, `get_recent_asos_observations` |
-| [Tropical Cyclones](https://api.windbornesystems.com/forecasts/version_1/tropical-cyclones/about) | `get_tropical_cyclones`, `get_tropical_cyclone`, `get_tropical_cyclone_index`, `get_tropical_cyclone_init_times` |
-| [Weather Events](https://api.windbornesystems.com/insights/version_1/events/about) | `get_events`, `get_event`, `get_event_index`, `get_event_init_times`, `get_event_context` |
-| [Custom Calculations](https://api.windbornesystems.com/insights/version_1/custom-calculations/about/) | `validate_calculation`, `calculate_gridded`, `calculate_points`, `calculate_threshold` |
-| [Degree Days](https://api.windbornesystems.com/insights/version_1/population-weighted/hdd) | `get_population_weighted_hdds`, `get_population_weighted_cdds` |
-| [Webhooks](https://api.windbornesystems.com/technical-guides/webhooks/about-webhooks) | `create_webhook`, `list_webhooks`, `get_webhook`, `update_webhook`, `delete_webhook`, `add_webhook_subscription`, `update_webhook_subscription`, `delete_webhook_subscription`, `ping_webhook_subscription` |
+| [Observations](https://api.windbornesystems.com/atlas/version_1/observations/observations/) | `get_observations`, `get_super_observations`, `poll_observations`, `get_soundings`, `get_sounding` |
+| [Atlas](https://api.windbornesystems.com/atlas/version_1/positions/flying-missions/) | `get_flying_missions`, `get_flight_path`, `get_predicted_path`, `get_current_location`, `get_constellation_status`, `get_mission_launch_site` |
+| [Point Forecasts](https://api.windbornesystems.com/models/version_1/outputs/interpolated-point-forecast/) | `get_point_forecasts_interpolated`, `get_point_forecasts`, `get_point_forecast_conditions`, `get_interpolated_sounding` |
+| [Gridded Forecasts](https://api.windbornesystems.com/models/version_1/outputs/gridded-forecast/) | `get_gridded_forecast`, `get_full_gridded_forecast` |
+| [Forecast Availability](https://api.windbornesystems.com/models/version_1/availability/initialization-times/) | `get_initialization_times`, `get_archived_initialization_times`, `get_run_information`, `get_variables`, `get_available_stations` |
+| [Weather Context](https://api.windbornesystems.com/weather/version_1/context/weather-context/) | `get_weather_context`, `get_climatology`, `get_climatology_summary`, `get_recent_asos_observations` |
+| [Tropical Cyclones](https://api.windbornesystems.com/weather/version_1/events/tropical-cyclones/about/) | `get_tropical_cyclones`, `get_tropical_cyclone`, `get_tropical_cyclone_index`, `get_tropical_cyclone_init_times` |
+| [Weather Events](https://api.windbornesystems.com/weather/version_1/events/about/) | `get_events`, `get_event`, `get_event_index`, `get_event_init_times`, `get_event_context` |
+| [Custom Calculations](https://api.windbornesystems.com/weather/version_1/custom-calculations/about/) | `validate_calculation`, `calculate_gridded`, `calculate_points`, `calculate_threshold` |
+| [Degree Days](https://api.windbornesystems.com/weather/version_1/events/degree-days/hdd/) | `get_population_weighted_hdds`, `get_population_weighted_cdds` |
+| [Webhooks](https://api.windbornesystems.com/webhooks/version_1/overview/) | `create_webhook`, `list_webhooks`, `get_webhook`, `update_webhook`, `delete_webhook`, `add_webhook_subscription`, `update_webhook_subscription`, `delete_webhook_subscription`, `ping_webhook_subscription` |
 
 To view a function's arguments, run `help(function)` in Python. To view a command's
 options, run `windborne <command> --help`.

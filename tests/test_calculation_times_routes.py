@@ -16,7 +16,7 @@ from windborne import api_request, cli, forecasts_api
 @pytest.mark.parametrize('entrypoint', ['sdk', 'cli'])
 @pytest.mark.parametrize('product,model,expected_path', [
     ('tropical_cyclones', None, '/models/v1/wm-6/calculation_times/tropical_cyclones'),
-    ('degree_days', None, '/models/v1/wm/calculation_times/degree_days'),
+    ('degree_days', None, '/models/v1/wm-6/calculation_times/degree_days'),
     ('degree_days', 'wm-6', '/models/v1/wm-6/calculation_times/degree_days'),
     ('degree_days', 'gfs', '/models/v1/gfs/calculation_times/degree_days'),
 ])
