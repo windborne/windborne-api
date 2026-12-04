@@ -27,6 +27,12 @@ def test_list_omits_unset_filters_so_server_defaults_apply():
         request.assert_called_once_with(BASE, params={})
 
 
+def test_list_webhooks_filters_to_the_weather_trigger_owner():
+    with mock.patch.object(webhooks, 'make_api_request', autospec=True, return_value={}) as request:
+        webhooks.list_webhooks(for_weather_trigger=True)
+        request.assert_called_once_with(BASE, params={'for_weather_trigger': 'true'}, raise_errors=True)
+
+
 def test_list_triggers_returns_the_envelope_and_uses_server_defaults():
     result = {'triggers': [{'id': 42}], 'page': 0, 'page_size': 20, 'total': 1}
     with mock.patch.object(webhooks, 'make_api_request', autospec=True, return_value=result) as request:

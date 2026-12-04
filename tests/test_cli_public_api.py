@@ -166,11 +166,11 @@ def test_weather_context_can_explicitly_disable_summary():
 def test_webhook_list_filters():
     call = invoke([
         'webhooks', 'list', '--page', '1', '--page-size', '20', '--active', 'false',
-        '--subscription-type', 'events.available', '--url', 'example.com',
+        '--subscription-type', 'events.available', '--url', 'example.com', '--for-weather-trigger',
     ], webhooks_api, {'webhooks': [], 'total': 0})
     assert call.kwargs['params'] == {
         'page': 1, 'page_size': 20, 'active': 'false',
-        'subscription_type': 'events.available', 'url': 'example.com',
+        'subscription_type': 'events.available', 'url': 'example.com', 'for_weather_trigger': 'true',
     }
 
 

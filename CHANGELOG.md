@@ -11,6 +11,8 @@
 - In `create_trigger`, pass `webhook={"url": ...}` for a new receiver or
   `webhook_id` to add the rule to an existing webhook. A new webhook returns its
   signing secret once. Omit both fields to subscribe later with `filters.trigger_ids`.
+- List webhook destinations for the weather trigger owner in the employee preview
+  with `list_webhooks(for_weather_trigger=True)` or `windborne webhooks list --for-weather-trigger`.
 
 ## 2.1.1
 

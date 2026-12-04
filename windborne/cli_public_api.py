@@ -165,6 +165,8 @@ def add_public_api_commands(subparsers):
         if operation == 'list':
             command.add_argument('--url')
             command.add_argument('--subscription-type')
+            command.add_argument('--for-weather-trigger', action='store_true',
+                                 help='List webhooks eligible for your weather triggers (employee preview)')
         if operation in ('get_trigger', 'update_trigger', 'delete_trigger'):
             command.add_argument('trigger_id', help='Numeric ID of the saved weather trigger')
         elif operation not in ('list', 'create', 'list_triggers', 'create_trigger'):

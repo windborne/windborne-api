@@ -132,14 +132,20 @@ def _result(response, output_file, print_response):
 
 
 def list_webhooks(*, page=None, page_size=None, active=None, url=None,
-                  subscription_type=None, output_file=None, print_response=False):
+                  subscription_type=None, for_weather_trigger=False, output_file=None, print_response=False):
     """List your webhooks, optionally filtering by state, URL, or subscription.
 
+    Pass ``for_weather_trigger=True`` to list webhooks owned by the credential
+    used for weather triggers. This preview filter requires employee and forecast access.
     Pagination is one-based; the server defaults to page 1 with 20 results
     (maximum 100). Returns the full ``webhooks/page/page_size/total`` envelope.
     """
     params = _list_params(page, page_size, active, url=url, subscription_type=subscription_type)
-    response = make_api_request(WEBHOOKS_API_BASE_URL, params=params)
+    if for_weather_trigger:
+        params['for_weather_trigger'] = 'true'
+        response = make_api_request(WEBHOOKS_API_BASE_URL, params=params, raise_errors=True)
+    else:
+        response = make_api_request(WEBHOOKS_API_BASE_URL, params=params)
     return _result(response, output_file, print_response)
 
 
