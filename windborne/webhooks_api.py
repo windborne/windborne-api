@@ -135,8 +135,10 @@ def list_webhooks(*, page=None, page_size=None, active=None, url=None,
                   subscription_type=None, for_weather_trigger=False, output_file=None, print_response=False):
     """List your webhooks, optionally filtering by state, URL, or subscription.
 
-    Pass ``for_weather_trigger=True`` to list webhooks owned by the credential
-    used for weather triggers. This preview filter requires employee and forecast access.
+    Pass ``for_weather_trigger=True`` to list available trigger destinations.
+    An organization key can select webhooks bound to any key in its organization.
+    This list returns endpoint origins instead of full URLs, plus key availability
+    and subscription types/filters; subscription IDs and notes are omitted.
     Pagination is one-based; the server defaults to page 1 with 20 results
     (maximum 100). Returns the full ``webhooks/page/page_size/total`` envelope.
     """
@@ -262,7 +264,8 @@ def ping_webhook_subscription(webhook_id, subscription_id, *, output_file=None,
 def list_triggers(*, page=None, page_size=None, active=None, output_file=None, print_response=False):
     """List your saved weather triggers. Pages start at 0 and default to 20 items (maximum 100).
 
-    Returns the full triggers, page, page_size and total envelope.
+    An organization API key manages its organization's triggers. Your key must
+    have forecast access. Returns the full triggers, page, page_size and total envelope.
     """
     response = make_api_request(TRIGGERS_API_BASE_URL, params=_list_params(page, page_size, active),
                                 raise_errors=True)
@@ -270,7 +273,7 @@ def list_triggers(*, page=None, page_size=None, active=None, output_file=None, p
 
 
 def get_trigger(trigger_id, *, output_file=None, print_response=False):
-    """Get a saved weather trigger by its numeric ID."""
+    """Get a saved weather trigger, including its connected webhook_ids."""
     trigger_id = _identifier(trigger_id, 'trigger_id')
     response = make_api_request(f'{TRIGGERS_API_BASE_URL}/{trigger_id}', raise_errors=True)
     return _result(response, output_file, print_response)
@@ -281,9 +284,12 @@ def create_trigger(*, model, trigger, locations, forecast_window, name=UNSET, no
     """Save a weather trigger and optionally subscribe a webhook in the same request.
 
     Pass webhook={"url": "https://example.com/webhook"} for a new receiver or
-    webhook_id for an existing receiver owned by this API key. Either form returns
-    webhook_id. Inline creation also returns the new webhook's one-time signing_secret.
-    Omit both to save the rule for later subscription.
+    webhook_id for an existing destination from list_webhooks(for_weather_trigger=True).
+    Organization keys can use destinations bound to other keys in the same organization.
+    Either form returns webhook_id. Inline creation also returns the new webhook's
+    one-time signing_secret.
+    Omit both to save a paused trigger for later subscription. Your key must have
+    access to the selected forecast model.
     """
     if webhook is not UNSET and webhook_id is not UNSET:
         raise WebhookArgumentError('Send either webhook or webhook_id')
@@ -298,11 +304,16 @@ def create_trigger(*, model, trigger, locations, forecast_window, name=UNSET, no
 
 def update_trigger(trigger_id, *, name=UNSET, note=UNSET, active=UNSET, model=UNSET,
                    trigger=UNSET, forecast_window=UNSET, locations=UNSET, add_locations=UNSET,
-                   remove_location_ids=UNSET, output_file=None, print_response=False):
+                   remove_location_ids=UNSET, add_webhook_ids=UNSET, remove_webhook_ids=UNSET,
+                   output_file=None, print_response=False):
     """Update the supplied fields and return the saved trigger. Use None to clear name or note.
 
     Pass locations to replace every location, or pass add_locations and/or
     remove_location_ids to apply incremental changes in a single request.
+    Connect or disconnect destinations with add_webhook_ids and remove_webhook_ids
+    (up to 20 IDs in each list; empty lists are allowed). Adding a destination does
+    not activate a paused trigger: also pass active=True. Removing the last
+    destination pauses it. The response includes the connected webhook_ids.
     """
     trigger_id = _identifier(trigger_id, 'trigger_id')
     if locations is not UNSET and (add_locations is not UNSET or remove_location_ids is not UNSET):
@@ -310,7 +321,8 @@ def update_trigger(trigger_id, *, name=UNSET, note=UNSET, active=UNSET, model=UN
     _preflight_output(output_file)
     body = _body(name=name, note=note, active=active, model=model, trigger=trigger,
                  forecast_window=forecast_window, locations=locations, add_locations=add_locations,
-                 remove_location_ids=remove_location_ids)
+                 remove_location_ids=remove_location_ids, add_webhook_ids=add_webhook_ids,
+                 remove_webhook_ids=remove_webhook_ids)
     response = make_api_request(f'{TRIGGERS_API_BASE_URL}/{trigger_id}', method='PATCH', json=body)
     return _result(response, output_file, print_response)
 

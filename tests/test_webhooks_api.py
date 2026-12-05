@@ -33,6 +33,19 @@ def test_list_webhooks_filters_to_the_weather_trigger_owner():
         request.assert_called_once_with(BASE, params={'for_weather_trigger': 'true'}, raise_errors=True)
 
 
+def test_trigger_destinations_preserve_redacted_cross_key_records():
+    result = {'webhooks': [{
+        'id': 7, 'name': 'Forecast alerts', 'url': 'https://example.com', 'active': True,
+        'api_token_id': 'sibling-key', 'key_unavailable': False,
+        'subscriptions': [{'subscription_type': 'weather_trigger.fired', 'filters': {'trigger_ids': [42]}}],
+    }], 'page': 1, 'page_size': 20, 'total': 1}
+    with mock.patch.object(webhooks, 'make_api_request', autospec=True, return_value=result) as request:
+        assert webhooks.list_webhooks(for_weather_trigger=True, page=1, active=False) is result
+        request.assert_called_once_with(BASE, params={
+            'page': 1, 'active': 'false', 'for_weather_trigger': 'true',
+        }, raise_errors=True)
+
+
 def test_list_triggers_returns_the_envelope_and_uses_server_defaults():
     result = {'triggers': [{'id': 42}], 'page': 0, 'page_size': 20, 'total': 1}
     with mock.patch.object(webhooks, 'make_api_request', autospec=True, return_value=result) as request:
@@ -66,6 +79,24 @@ def test_update_trigger_replaces_locations_and_preserves_null_and_false():
         assert webhooks.update_trigger(42, name=None, note=None, active=False, locations=sites) is result
         request.assert_called_once_with(BASE + '/triggers/42', method='PATCH',
                                        json={'name': None, 'note': None, 'active': False, 'locations': sites})
+
+
+@pytest.mark.parametrize('changes', [
+    {'add_webhook_ids': [7], 'remove_webhook_ids': [9], 'active': True},
+    {'add_webhook_ids': [], 'remove_webhook_ids': [], 'note': None, 'active': False},
+    {'add_webhook_ids': list(range(1, 21)), 'remove_webhook_ids': list(range(21, 41))},
+])
+def test_update_trigger_sends_destination_changes_together_and_preserves_response(changes):
+    result = {'id': 42, 'webhook_ids': [7], 'active': changes.get('active', False)}
+    with mock.patch.object(webhooks, 'make_api_request', autospec=True, return_value=result) as request:
+        assert webhooks.update_trigger(42, **changes) is result
+        request.assert_called_once_with(BASE + '/triggers/42', method='PATCH', json=changes)
+
+
+def test_connecting_a_destination_does_not_implicitly_activate_the_trigger():
+    with mock.patch.object(webhooks, 'make_api_request', autospec=True) as request:
+        webhooks.update_trigger(42, add_webhook_ids=[7])
+        request.assert_called_once_with(BASE + '/triggers/42', method='PATCH', json={'add_webhook_ids': [7]})
 
 
 @pytest.mark.parametrize('changes', [{'add_locations': []}, {'remove_location_ids': ['sf']}])
@@ -190,6 +221,7 @@ BODY_WRITES = [
     (webhooks.update_webhook, (42,)),
     (webhooks.add_webhook_subscription, (42, 'events.available')),
     (webhooks.update_webhook_subscription, (42, 81)),
+    (webhooks.update_trigger, (42,)),
 ]
 
 

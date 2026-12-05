@@ -167,8 +167,8 @@ def add_public_api_commands(subparsers):
         if operation == 'list':
             command.add_argument('--url')
             command.add_argument('--subscription-type')
-            command.add_argument('--for-weather-trigger', action='store_true',
-                                 help='List webhooks eligible for your weather triggers (employee preview)')
+            command.add_argument('--for-weather-trigger', '--for_weather_trigger', action='store_true',
+                                 help='List available trigger destinations with endpoint origins instead of full URLs')
         if operation in ('get_trigger', 'update_trigger', 'delete_trigger'):
             command.add_argument('trigger_id', help='Numeric ID of the saved weather trigger')
         elif operation not in ('list', 'create', 'list_triggers', 'create_trigger'):
@@ -231,8 +231,7 @@ def run_public_api_command(args):
         print(response.text, file=sys.stderr)
         raise SystemExit(1)
     except (TypeError, ValueError) as error:
-        trigger_argument_error = hasattr(args, 'trigger_id') and isinstance(error, WebhookArgumentError)
-        if args.command != 'custom_calculations' and not trigger_argument_error:
+        if args.command != 'custom_calculations' and not isinstance(error, WebhookArgumentError):
             raise
         args._api_parser.error(str(error))
     return True

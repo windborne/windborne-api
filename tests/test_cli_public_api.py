@@ -163,10 +163,11 @@ def test_weather_context_can_explicitly_disable_summary():
     assert call.kwargs['params']['include_climatology_summary'] == 'false'
 
 
-def test_webhook_list_filters():
+@pytest.mark.parametrize('picker_flag', ['--for-weather-trigger', '--for_weather_trigger'])
+def test_webhook_list_filters(picker_flag):
     call = invoke([
         'webhooks', 'list', '--page', '1', '--page-size', '20', '--active', 'false',
-        '--subscription-type', 'events.available', '--url', 'example.com', '--for-weather-trigger',
+        '--subscription-type', 'events.available', '--url', 'example.com', picker_flag,
     ], webhooks_api, {'webhooks': [], 'total': 0})
     assert call.kwargs['params'] == {
         'page': 1, 'page_size': 20, 'active': 'false',
@@ -203,6 +204,39 @@ def test_create_trigger_cli_forwards_the_destination_in_its_json_body(destinatio
             'forecast_window': {'min_forecast_hour': 0, 'max_forecast_hour': 24}, **destination}
     call = invoke(['webhooks', 'create_trigger', '--body', json.dumps(body)], webhooks_api, {'id': 42, 'webhook_id': 7})
     assert call.kwargs['json'] == body
+
+
+@pytest.mark.parametrize('destination', [
+    {'webhook': {'url': 'https://example.com/webhook'}, 'webhook_id': 7},
+    {'webhook_id': None}, {'webhook_id': True}, {'webhook_id': '7'}, {'webhook_id': 0},
+])
+def test_invalid_trigger_destinations_show_usage_errors_without_sending(destination, capsys):
+    body = {'model': 'wm-6', 'trigger': {}, 'locations': [], 'forecast_window': {}, **destination}
+    with patch('sys.argv', ['windborne', 'webhooks', 'create-trigger', '--body', json.dumps(body)]), \
+            patch.object(webhooks_api, 'make_api_request') as request, pytest.raises(SystemExit) as error:
+        cli.main()
+    assert error.value.code == 2
+    assert 'error:' in capsys.readouterr().err
+    request.assert_not_called()
+
+
+@pytest.mark.parametrize('body', ['{broken', '[]', '{"model":"wm-6","unknown":true}'])
+def test_invalid_trigger_json_fails_before_sending(body, capsys):
+    with patch('sys.argv', ['windborne', 'webhooks', 'create-trigger', '--body', body]), \
+            patch.object(webhooks_api, 'make_api_request') as request, pytest.raises(SystemExit) as error:
+        cli.main()
+    assert error.value.code == 2
+    assert 'error:' in capsys.readouterr().err
+    request.assert_not_called()
+
+
+@pytest.mark.parametrize('operation', ['update-trigger', 'update_trigger'])
+def test_trigger_cli_updates_destinations_atomically(operation):
+    body = {'add_webhook_ids': [7], 'remove_webhook_ids': [9], 'active': True, 'note': None}
+    call = invoke(['webhooks', operation, '42', '--body', json.dumps(body)], webhooks_api,
+                  {'id': 42, 'webhook_ids': [7], 'active': True})
+    assert call.args[0].endswith('/webhooks/v1/triggers/42')
+    assert call.kwargs == {'method': 'PATCH', 'json': body}
 
 
 @pytest.mark.parametrize('filename', ['{trigger}.json', '{}'])
