@@ -6,6 +6,8 @@ import json
 import os
 import sys
 
+import requests
+
 from .cli_utils import boolean as _boolean
 from .events_api import (
     get_events, get_event_index, get_event, get_event_init_times, get_event_context,
@@ -219,6 +221,14 @@ def run_public_api_command(args):
                     os.dup2(sink.fileno(), sys.stdout.fileno())
             except (OSError, ValueError):
                 pass
+        raise SystemExit(1)
+    except requests.exceptions.HTTPError as error:
+        # Show the API's explanation instead of a traceback.
+        response = error.response
+        if response is None:
+            raise
+        print(f'Error: HTTP {response.status_code}', file=sys.stderr)
+        print(response.text, file=sys.stderr)
         raise SystemExit(1)
     except (TypeError, ValueError) as error:
         trigger_argument_error = hasattr(args, 'trigger_id') and isinstance(error, WebhookArgumentError)

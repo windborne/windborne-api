@@ -6,7 +6,7 @@ import os
 import base64
 
 API_BASE_URL = "https://api.windbornesystems.com"
-AUTH_DOCS_URL = "https://api.windbornesystems.com/technical-guides/authentication/auth/"
+AUTH_DOCS_URL = "https://api.windbornesystems.com/platform/authentication/auth/"
 
 
 def is_valid_uuid_v4(client_id):
@@ -194,6 +194,10 @@ def make_api_request(url, params=None, as_json=True, retry_counter=0, *, method=
                     print(f"No mission found with id: {mission_id}")
             print("-------------------------------------------------------")
             print("Response text:")
+            print(http_err.response.text)
+            return None
+        elif http_err.response.status_code == 410:
+            print("This endpoint or model has been retired.")
             print(http_err.response.text)
             return None
         elif http_err.response.status_code == 502:

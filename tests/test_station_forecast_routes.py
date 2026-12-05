@@ -115,8 +115,17 @@ def test_csv_contains_every_time_and_field_from_station_series(station_response,
         rows = list(csv.DictReader(stream))
     assert len(rows) == 2
     for actual, expected in zip(rows, original['forecasts'][0]):
-        assert set(actual) == set(expected)
+        # Nested objects are spread into prefixed columns.
+        flat = {}
         for field, value in expected.items():
+            if isinstance(value, dict):
+                flat.update({f'{field}_{key}': nested for key, nested in value.items()})
+            else:
+                flat[field] = value
+        # Columns from other rows are blank here.
+        assert set(flat) <= set(actual)
+        assert all(actual[field] in ('', 'None') for field in set(actual) - set(flat))
+        for field, value in flat.items():
             assert actual[field] == ('None' if value is None else str(value))
     assert result == expected_single_station(original)
     assert station_response == original

@@ -89,4 +89,4 @@ def test_conditions_help_lists_both_published_models(capsys):
     assert error.value.code == 0
     help_text = capsys.readouterr().out
     assert 'wm-6' in help_text
-    assert 'metamesh' in help_text
+    assert '(wm-6 or mm)' in help_text
