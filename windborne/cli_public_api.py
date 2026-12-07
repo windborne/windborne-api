@@ -168,7 +168,7 @@ def add_public_api_commands(subparsers):
             command.add_argument('--url')
             command.add_argument('--subscription-type')
             command.add_argument('--for-weather-trigger', '--for_weather_trigger', action='store_true',
-                                 help='List available trigger destinations with endpoint origins instead of full URLs')
+                                 help=argparse.SUPPRESS)
         if operation in ('get_trigger', 'update_trigger', 'delete_trigger'):
             command.add_argument('trigger_id', help='Numeric ID of the saved weather trigger')
         elif operation not in ('list', 'create', 'list_triggers', 'create_trigger'):

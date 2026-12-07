@@ -14,10 +14,6 @@
 - Create a trigger with `webhook={"url": ...}` for a new receiver or `webhook_id`
   for an existing destination. A new webhook returns its signing secret once.
   Omit both fields to save a paused trigger and connect a destination later.
-- Find available destinations with `list_webhooks(for_weather_trigger=True)` or
-  `windborne webhooks list --for-weather-trigger`. Organization keys can select
-  webhooks bound to other keys in their organization. This list contains endpoint
-  origins and trigger subscriptions, without full URLs or subscription notes.
 - Invalid trigger creation arguments produce CLI usage errors before sending a request.
 
 ## 2.2.0

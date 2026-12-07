@@ -135,10 +135,6 @@ def list_webhooks(*, page=None, page_size=None, active=None, url=None,
                   subscription_type=None, for_weather_trigger=False, output_file=None, print_response=False):
     """List your webhooks, optionally filtering by state, URL, or subscription.
 
-    Pass ``for_weather_trigger=True`` to list available trigger destinations.
-    An organization key can select webhooks bound to any key in its organization.
-    This list returns endpoint origins instead of full URLs, plus key availability
-    and subscription types/filters; subscription IDs and notes are omitted.
     Pagination is one-based; the server defaults to page 1 with 20 results
     (maximum 100). Returns the full ``webhooks/page/page_size/total`` envelope.
     """
@@ -284,7 +280,7 @@ def create_trigger(*, model, trigger, locations, forecast_window, name=UNSET, no
     """Save a weather trigger and optionally subscribe a webhook in the same request.
 
     Pass webhook={"url": "https://example.com/webhook"} for a new receiver or
-    webhook_id for an existing destination from list_webhooks(for_weather_trigger=True).
+    webhook_id for an existing destination.
     Organization keys can use destinations bound to other keys in the same organization.
     Either form returns webhook_id. Inline creation also returns the new webhook's
     one-time signing_secret.
