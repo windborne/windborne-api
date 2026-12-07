@@ -1,5 +1,21 @@
 # Release notes
 
+## 2.3.0
+
+- Manage calculation and weather event triggers with `create_trigger`,
+  `list_triggers`, `get_trigger`, `update_trigger`, and `delete_trigger`
+  in Python or with the corresponding `windborne webhooks` CLI commands.
+- The `create-trigger` and `update-trigger` commands accept inline JSON, a file
+  path, or `-` for stdin. Updates preserve explicit null values for clearing
+  names and notes, and can combine `add_locations` with `remove_location_ids`.
+- Connect or disconnect alert destinations with `add_webhook_ids` and
+  `remove_webhook_ids` in one update. Set `active=True` to activate a paused
+  trigger after connecting a destination.
+- Create a trigger with `webhook={"url": ...}` for a new receiver or `webhook_id`
+  for an existing destination. A new webhook returns its signing secret once.
+  Omit both fields to save a paused trigger and connect a destination later.
+- Invalid trigger creation arguments produce CLI usage errors before sending a request.
+
 ## 2.2.0
 
 - Model arguments default to the current WeatherMesh (`wm-6`) instead of `wm`,
