@@ -74,7 +74,7 @@ windborne events list atmospheric_river
 | [Custom Calculations](https://api.windbornesystems.com/weather/version_1/custom-calculations/about/) | `validate_calculation`, `calculate_gridded`, `calculate_points`, `calculate_threshold` |
 | [Degree Days](https://api.windbornesystems.com/weather/version_1/events/degree-days/hdd/) | `get_population_weighted_hdds`, `get_population_weighted_cdds` |
 | [Webhooks](https://api.windbornesystems.com/webhooks/version_1/overview/) | `create_webhook`, `list_webhooks`, `get_webhook`, `update_webhook`, `delete_webhook`, `add_webhook_subscription`, `update_webhook_subscription`, `delete_webhook_subscription`, `ping_webhook_subscription` |
-| [Weather Triggers](https://api.windbornesystems.com/webhooks/version_1/triggers/create-trigger/) | `create_trigger`, `list_triggers`, `get_trigger`, `update_trigger`, `delete_trigger` |
+| [Weather Triggers](https://api.windbornesystems.com/webhooks/version_1/triggers/about/) | `create_trigger`, `list_triggers`, `get_trigger`, `update_trigger`, `delete_trigger` |
 
 A weather trigger defines when to send an alert. The webhooks you connect to it determine where the alert goes.
 
