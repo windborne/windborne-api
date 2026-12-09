@@ -292,7 +292,7 @@ def main():
     # Tropical Cyclones Command
     tropical_cyclones_parser = subparsers.add_parser('tropical_cyclones', help='Get tropical cyclone forecasts')
     tropical_cyclones_parser.add_argument('-b', '--basin', help='Filter by basin (AL, EP, CP, WP, NI, SI, AU, SP; NA is an alias for AL)')
-    tropical_cyclones_parser.add_argument('-m', '--model', help='Forecast model (default: wm-6; gfs and ecmwf-det support legacy list tracks only)')
+    tropical_cyclones_parser.add_argument('-m', '--model', choices=['wm-6'], default='wm-6', help='Cyclone forecast model (default: wm-6)')
     tropical_cyclones_parser.add_argument('--initialization-time', help='Select a forecast initialization time')
     tropical_cyclones_parser.add_argument('--include-details', type=_boolean, nargs='?', const=True, default=False, help='Include paths, landfalls, and cones in the wm-6 list (true or false)')
     tropical_cyclones_parser.add_argument('--include-unofficial-ids', type=_boolean, nargs='?', const=True, default=False, help='Include unmatched wm-6 tracks (true or false)')
@@ -327,7 +327,7 @@ def main():
     degree_days_parser.add_argument('-e', '--ens-member', help=argparse.SUPPRESS)  # Ignored by the API
     degree_days_parser.add_argument('-m', '--model', default='wm-6', help='Forecast model (e.g., wm-6, wm-6-3km)')
     cyclone_times_parser = calculation_times_subparsers.add_parser('tropical_cyclones', help='Get available tropical cyclone calculation times')
-    cyclone_times_parser.add_argument('-m', '--model', default='wm-6', help='Forecast model (e.g., wm-6)')
+    cyclone_times_parser.add_argument('-m', '--model', choices=['wm-6'], default='wm-6', help='Cyclone forecast model (default: wm-6)')
 
     # Initialization Times Command
     initialization_times_parser = subparsers.add_parser('init_times', help='Get available initialization times for point forecasts')
@@ -792,7 +792,7 @@ def main():
             get_tropical_cyclone_index(
                 basin=args.basin, include_unofficial_ids=args.include_unofficial_ids,
                 min_time=args.min_time, max_time=args.max_time,
-                page=args.page, page_size=args.page_size, model=args.model or 'wm-6',
+                page=args.page, page_size=args.page_size, model=args.model,
                 output_file=output_file, print_response=(not output_file)
             )
         elif operation == 'detail':
@@ -802,14 +802,14 @@ def main():
             get_tropical_cyclone(
                 tropical_cyclone_id=args.args[1], initialization_time=args.initialization_time,
                 include_members=args.include_members, include_cones=args.include_cones,
-                format=args.format, model=args.model or 'wm-6',
+                format=args.format, model=args.model,
                 output_file=output_file, print_response=(not output_file)
             )
         elif operation == 'init_times':
             if len(args.args) != 2:
                 tropical_cyclones_parser.error('Usage: tropical_cyclones init_times ID')
             get_tropical_cyclone_init_times(
-                tropical_cyclone_id=args.args[1], model=args.model or 'wm-6', print_response=True
+                tropical_cyclone_id=args.args[1], model=args.model, print_response=True
             )
         else:
             # Retain the original optional initialization time and output-file positionals.
@@ -834,7 +834,7 @@ def main():
             get_tropical_cyclones(
                 initialization_time=initialization_time, basin=args.basin,
                 include_details=args.include_details, include_unofficial_ids=args.include_unofficial_ids,
-                format=args.format, model=args.model or 'wm-6',
+                format=args.format, model=args.model,
                 output_file=output_file, print_response=(not output_file)
             )
 

@@ -383,14 +383,6 @@ class ForecastParityTests(unittest.TestCase):
             self.assertEqual(self.params()['include_details'], 'true')
             self.assertEqual(json.loads(Path(output).read_text()), response)
 
-    def test_tc_legacy_tracks_still_print_and_export(self):
-        self.request.return_value = {'AL012025': [{'time': '2025-08-01T00:00:00Z', 'latitude': 20, 'longitude': -60}]}
-        with tempfile.TemporaryDirectory() as directory, contextlib.redirect_stdout(io.StringIO()) as printed:
-            output = str(Path(directory) / 'legacy.csv')
-            api.get_tropical_cyclones(None, 'NA', output, True, 'wm')
-            self.assertIn('AL012025', printed.getvalue())
-            self.assertIn('2025-08-01T00:00:00Z', Path(output).read_text())
-
     def test_tc_detail_json_and_deck_have_correct_response_modes(self):
         self.request.return_value = {'tropical_cyclone_id': 'EP072026', 'mean_path': []}
         api.get_tropical_cyclone('EP072026', initialization_time='2026072418', include_members=True, include_cones=True)

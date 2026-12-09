@@ -481,18 +481,16 @@ def get_full_gridded_forecast(time=None, initialization_time=None, forecast_hour
     return get_gridded_forecast(variable="all", time=time, initialization_time=initialization_time, forecast_hour=forecast_hour, output_file=output_file, silent=silent, ens_member=ens_member, model=model, include_distribution=include_distribution, include_members=include_members, format=format, domain=domain, as_url=as_url, include_deterministic=include_deterministic, skip_mean=skip_mean, bbox=bbox)
 
 
-def _tropical_cyclone_basin(basin, legacy=False):
-    if basin is None:
-        return None
+def _validate_cyclone_model(model):
+    if model != 'wm-6':
+        raise ValueError("Tropical cyclone forecasts only support model='wm-6'.")
+
+
+def _tropical_cyclone_basin(basin):
     basin = basin.upper()
-    if legacy:
-        if basin == 'AL':
-            basin = 'NA'
-        supported = ('NA', 'EP', 'WP', 'NI', 'SI', 'AU', 'SP')
-    else:
-        if basin == 'NA':
-            basin = 'AL'
-        supported = ('AL', 'EP', 'CP', 'WP', 'NI', 'SI', 'AU', 'SP')
+    if basin == 'NA':
+        basin = 'AL'
+    supported = ('AL', 'EP', 'CP', 'WP', 'NI', 'SI', 'AU', 'SP')
     if basin not in supported:
         raise ValueError(f'basin must be one of {", ".join(supported)}')
     return basin
@@ -588,16 +586,11 @@ def _print_tropical_cyclone_response(response):
 def get_tropical_cyclones(initialization_time=None, basin=None, output_file=None, print_response=False, model='wm-6', include_details=False, include_unofficial_ids=False, format='json'):
     """Get the published cyclone summary or detailed tracks for a model run.
 
-    model defaults to 'wm-6', the current tracker. initialization_time defaults
+    model must be 'wm-6' (the default). initialization_time defaults
     to the latest published run. basin accepts AL, EP, CP, WP, NI, SI, AU, SP, and the
     legacy alias NA for AL. For wm-6, include_details adds paths, landfalls and
     cones; include_unofficial_ids includes unmatched member tracks. format is
     json or geojson. Existing positional arguments retain their order.
-
-    Explicit model='gfs' or model='ecmwf-det' selects legacy tracks, returned as
-    an ID-to-track dictionary with time, latitude and longitude. These routes
-    ignore include_details and include_unofficial_ids, use NA for the Atlantic
-    instead of AL, and do not support CP.
 
     format selects the API response and return value. JSON files retain the
     full response. With format='json', a .geojson file contains locally
@@ -608,6 +601,7 @@ def get_tropical_cyclones(initialization_time=None, basin=None, output_file=None
     warning; if every returned cyclone has an empty path, export raises an
     error without overwriting the output file. JSON retains all cyclones.
     """
+    _validate_cyclone_model(model)
     if format not in ('json', 'geojson'):
         raise ValueError('format must be json or geojson')
     if output_file and output_file.lower().endswith('.geojson'):
@@ -623,15 +617,9 @@ def get_tropical_cyclones(initialization_time=None, basin=None, output_file=None
     }
     if initialization_time is not None and initialization_time != 'latest':
         params['initialization_time'] = parse_time(initialization_time, init_time_flag=True)
-    # Only this exact route uses the new tracker; aliases and other models
-    # still go through the legacy /tcs service in the API gateway.
-    legacy = model != 'wm-6'
     if basin is not None:
-        params['basin'] = _tropical_cyclone_basin(basin, legacy=legacy)
-    suffix = '.geojson' if legacy and format == 'geojson' else ''
-    url = f'{FORECASTS_API_BASE_URL}/{model}/tropical_cyclones{suffix}'
-    if not legacy:
-        url = f'{WEATHER_API_BASE_URL}/events/tropical_cyclones'
+        params['basin'] = _tropical_cyclone_basin(basin)
+    url = f'{WEATHER_API_BASE_URL}/events/tropical_cyclones'
     response = make_api_request(url, params=params)
     if response is None:
         return None
@@ -653,6 +641,7 @@ def get_tropical_cyclone(tropical_cyclone_id, initialization_time=None, include_
     Local GeoJSON, CSV, GPX, KML and little_r exports request member paths so
     unmatched cyclones can be exported; matched cyclones export their mean path.
     """
+    _validate_cyclone_model(model)
     if format not in ('json', 'geojson', 'deck'):
         raise ValueError('format must be json, geojson, or deck')
     if output_file and format == 'json' and output_file.lower().endswith(('.geojson', '.csv', '.gpx', '.kml', '.little_r')):
@@ -665,9 +654,7 @@ def get_tropical_cyclone(tropical_cyclone_id, initialization_time=None, include_
     if initialization_time is not None and initialization_time != 'latest':
         params['initialization_time'] = parse_time(initialization_time, init_time_flag=True)
     tc_id = quote(tropical_cyclone_id, safe='')
-    url = f'{FORECASTS_API_BASE_URL}/{model}/tropical_cyclones/{tc_id}'
-    if model == 'wm-6':
-        url = f'{WEATHER_API_BASE_URL}/events/tropical_cyclones/{tc_id}'
+    url = f'{WEATHER_API_BASE_URL}/events/tropical_cyclones/{tc_id}'
     response = make_api_request(url, params=params, as_json=format != 'deck')
     if response is None:
         return None
@@ -688,6 +675,7 @@ def get_tropical_cyclone_index(basin=None, include_unofficial_ids=False, min_tim
     An empty CSV page reports no data and leaves the output file untouched;
     the complete pagination response is still returned.
     """
+    _validate_cyclone_model(model)
     params = {'include_unofficial_ids': str(include_unofficial_ids).lower()}
     if basin is not None:
         params['basin'] = _tropical_cyclone_basin(basin)
@@ -697,9 +685,7 @@ def get_tropical_cyclone_index(basin=None, include_unofficial_ids=False, min_tim
     for name, value in [('page', page), ('page_size', page_size)]:
         if value is not None:
             params[name] = value
-    url = f'{FORECASTS_API_BASE_URL}/{model}/tropical_cyclones/index'
-    if model == 'wm-6':
-        url = f'{WEATHER_API_BASE_URL}/events/tropical_cyclones/index'
+    url = f'{WEATHER_API_BASE_URL}/events/tropical_cyclones/index'
     response = make_api_request(url, params=params)
     if response is None:
         return None
@@ -719,10 +705,9 @@ def get_tropical_cyclone_index(basin=None, include_unofficial_ids=False, min_tim
 
 def get_tropical_cyclone_init_times(tropical_cyclone_id, model='wm-6', print_response=False):
     """Get published initialization times containing this cyclone."""
+    _validate_cyclone_model(model)
     tc_id = quote(tropical_cyclone_id, safe='')
-    url = f'{FORECASTS_API_BASE_URL}/{model}/tropical_cyclones/{tc_id}/init_times'
-    if model == 'wm-6':
-        url = f'{WEATHER_API_BASE_URL}/events/tropical_cyclones/{tc_id}/initialization_times'
+    url = f'{WEATHER_API_BASE_URL}/events/tropical_cyclones/{tc_id}/initialization_times'
     response = make_api_request(url)
     if print_response and response is not None:
         print('Latest initialization time:', response.get('latest'))
@@ -734,6 +719,7 @@ def get_tropical_cyclone_init_times(tropical_cyclone_id, model='wm-6', print_res
 
 def get_calculation_times_tropical_cyclones(print_response=False, model='wm-6'):
     """Get completed, in-progress and incomplete tropical cyclone calculations."""
+    _validate_cyclone_model(model)
     response = make_api_request(f'{MODELS_API_BASE_URL}/{model}/calculation_times/tropical_cyclones')
     if print_response and response is not None:
         print('Latest calculation time:', response.get('latest'))
