@@ -149,41 +149,20 @@ def save_track_as_gpx(filename, track_data, time_key='time'):
     for cyclone_id, tracks in track_data.items():
         gpx += f'  <trk>\n    <name>{cyclone_id}</name>\n'
 
-        current_segment = []
-        segment_count = 1
-
-        for i in range(len(tracks)):
-            lon = float(tracks[i]['longitude'])
-
-            if not current_segment:
-                current_segment.append(tracks[i])
-                continue
-
-            prev_lon = float(current_segment[-1]['longitude'])
-
-            # Check if we've crossed the meridian
-            if abs(lon - prev_lon) > 180:
-                # Write the current segment
+        previous_longitude = None
+        for point in tracks:
+            longitude = float(point['longitude'])
+            if previous_longitude is None:
                 gpx += '    <trkseg>\n'
-                for point in current_segment:
-                    gpx += f'      <trkpt lat="{point["latitude"]}" lon="{point["longitude"]}">\n'
-                    gpx += f'        <time>{point["time"]}</time>\n'
-                    gpx += '      </trkpt>\n'
-                gpx += '    </trkseg>\n'
+            elif abs(longitude - previous_longitude) > 180:
+                gpx += '    </trkseg>\n    <trkseg>\n'
 
-                # Start new segment
-                current_segment = [tracks[i]]
-                segment_count += 1
-            else:
-                current_segment.append(tracks[i])
+            gpx += f'      <trkpt lat="{point["latitude"]}" lon="{point["longitude"]}">\n'
+            gpx += f'        <time>{point[time_key]}</time>\n'
+            gpx += '      </trkpt>\n'
+            previous_longitude = longitude
 
-        # Write the last segment if it's not empty
-        if current_segment:
-            gpx += '    <trkseg>\n'
-            for point in current_segment:
-                gpx += f'      <trkpt lat="{point["latitude"]}" lon="{point["longitude"]}">\n'
-                gpx += f'        <time>{point[time_key]}</time>\n'
-                gpx += '      </trkpt>\n'
+        if tracks:
             gpx += '    </trkseg>\n'
 
         gpx += '  </trk>\n'
@@ -203,34 +182,24 @@ def save_track_as_geojson(filename, track_data, time_key='time'):
         line_segments = []
         current_segment = []
 
-        for i in range(len(tracks)):
-            lon = float(tracks[i]['longitude'])
-            lat = float(tracks[i]['latitude'])
-
-            if not current_segment:
-                current_segment.append([lon, lat])
-                continue
-
-            prev_lon = current_segment[-1][0]
-
-            # Check if we've crossed the meridian (large longitude jump)
-            if abs(lon - prev_lon) > 180:
-                # If previous longitude was positive and current is negative
-                if prev_lon > 0 and lon < 0:
-                    # Add point at 180° with same latitude
-                    current_segment.append([180, lat])
+        for point in tracks:
+            lon = float(point['longitude'])
+            lat = float(point['latitude'])
+            if current_segment:
+                previous_lon, previous_lat = current_segment[-1]
+                if abs(lon - previous_lon) > 180:
+                    boundary = 180 if previous_lon > 0 else -180
+                    before = abs(boundary - previous_lon)
+                    after = abs(lon + boundary)
+                    # Distances on each side determine the latitude at the cut.
+                    # Both distances are zero when the flight lies on the date line.
+                    crossing_lat = previous_lat
+                    if before + after:
+                        crossing_lat += (lat - previous_lat) * before / (before + after)
+                    current_segment.append([boundary, crossing_lat])
                     line_segments.append(current_segment)
-                    # Start new segment at -180°
-                    current_segment = [[-180, lat], [lon, lat]]
-                # If previous longitude was negative and current is positive
-                elif prev_lon < 0 and lon > 0:
-                    # Add point at -180° with same latitude
-                    current_segment.append([-180, lat])
-                    line_segments.append(current_segment)
-                    # Start new segment at 180°
-                    current_segment = [[180, lat], [lon, lat]]
-            else:
-                current_segment.append([lon, lat])
+                    current_segment = [[-boundary, crossing_lat]]
+            current_segment.append([lon, lat])
 
         # Add the last segment if it's not empty
         if current_segment:
@@ -241,8 +210,8 @@ def save_track_as_geojson(filename, track_data, time_key='time'):
             "type": "Feature",
             "properties": {
                 "id": id,
-                "start_time": tracks[0][time_key],
-                "end_time": tracks[-1][time_key]
+                "start_time": tracks[0][time_key] if tracks else None,
+                "end_time": tracks[-1][time_key] if tracks else None
             },
             "geometry": {
                 "type": "MultiLineString",

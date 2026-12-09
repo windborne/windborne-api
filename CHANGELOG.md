@@ -1,5 +1,12 @@
 # Release notes
 
+## 2.3.1
+
+- GPX flight path exports preserve transmission times when a flight crosses the date line.
+- GeoJSON tracks split at the interpolated crossing latitude in either direction.
+- Exporting an empty prediction to GeoJSON preserves the mission identifier and
+  writes empty coordinates and null start and end times.
+
 ## 2.3.0
 
 - Manage calculation and weather event triggers with `create_trigger`,
