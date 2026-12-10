@@ -9,9 +9,9 @@ from windborne.track_formatting import save_track
 GPX = '{http://www.topografix.com/GPX/1/1}'
 
 EAST_TO_WEST = [
-    {'latitude': 10.0, 'longitude': 179.0, 'transmit_time': '2026-11-01T00:00:00Z'},
-    {'latitude': 12.0, 'longitude': -179.0, 'transmit_time': '2026-11-01T01:00:00Z'},
-    {'latitude': 13.0, 'longitude': -178.0, 'transmit_time': '2026-11-01T02:00:00Z'},
+    {'latitude': 10.0, 'longitude': 178.0, 'transmit_time': '2026-11-01T00:00:00Z'},
+    {'latitude': 13.0, 'longitude': -179.0, 'transmit_time': '2026-11-01T01:00:00Z'},
+    {'latitude': 14.0, 'longitude': -178.0, 'transmit_time': '2026-11-01T02:00:00Z'},
 ]
 WEST_TO_EAST = list(reversed(EAST_TO_WEST))
 
@@ -37,10 +37,30 @@ def test_geojson_splits_at_interpolated_crossing_latitude(track, seams, tmp_path
 
     geometry = json.loads(output_path.read_text())['features'][0]['geometry']
     first, second = geometry['coordinates']
-    # 179 -> -179 is two degrees of longitude, so the crossing is halfway from 10 to 12
-    assert first[-1] == pytest.approx([seams[0], 11.0])
-    assert second[0] == pytest.approx([seams[1], 11.0])
+    # From 178° to -179°, the crossing is two-thirds of the way from 10° to 13°.
+    assert first[-1] == pytest.approx([seams[0], 12.0])
+    assert second[0] == pytest.approx([seams[1], 12.0])
     assert len(first) + len(second) == len(track) + 2
+
+
+@pytest.mark.parametrize('positions,expected', [
+    ([(180, 10), (-179, 12)], [[[-180, 10], [-179, 12]]]),
+    ([(179, 10), (-180, 12)], [[[179, 10], [180, 12]]]),
+    ([(179, 10), (-180, 11), (179, 12)], [[[179, 10], [180, 11], [179, 12]]]),
+    ([(179, 10), (180, 11), (-180, 12), (-179, 13)],
+     [[[179, 10], [180, 11], [180, 12]], [[-180, 12], [-179, 13]]]),
+    ([(180, 10), (-180, 10), (-179, 12)], [[[-180, 10], [-179, 12]]]),
+])
+def test_geojson_handles_points_on_the_date_line(positions, expected, tmp_path):
+    output_path = tmp_path / 'flight.geojson'
+    track = [
+        {'longitude': lon, 'latitude': lat, 'time': f'2026-11-01T{i:02d}:00:00Z'}
+        for i, (lon, lat) in enumerate(positions)
+    ]
+    save_track(str(output_path), {'W-1234': track})
+
+    geometry = json.loads(output_path.read_text())['features'][0]['geometry']
+    assert geometry['coordinates'] == expected
 
 
 def test_geojson_with_empty_track_is_written(tmp_path):
