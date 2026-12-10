@@ -149,20 +149,41 @@ def save_track_as_gpx(filename, track_data, time_key='time'):
     for cyclone_id, tracks in track_data.items():
         gpx += f'  <trk>\n    <name>{cyclone_id}</name>\n'
 
-        previous_longitude = None
-        for point in tracks:
-            longitude = float(point['longitude'])
-            if previous_longitude is None:
+        current_segment = []
+        segment_count = 1
+
+        for i in range(len(tracks)):
+            lon = float(tracks[i]['longitude'])
+
+            if not current_segment:
+                current_segment.append(tracks[i])
+                continue
+
+            prev_lon = float(current_segment[-1]['longitude'])
+
+            # Check if we've crossed the meridian
+            if abs(lon - prev_lon) > 180:
+                # Write the current segment
                 gpx += '    <trkseg>\n'
-            elif abs(longitude - previous_longitude) > 180:
-                gpx += '    </trkseg>\n    <trkseg>\n'
+                for point in current_segment:
+                    gpx += f'      <trkpt lat="{point["latitude"]}" lon="{point["longitude"]}">\n'
+                    gpx += f'        <time>{point[time_key]}</time>\n'
+                    gpx += '      </trkpt>\n'
+                gpx += '    </trkseg>\n'
 
-            gpx += f'      <trkpt lat="{point["latitude"]}" lon="{point["longitude"]}">\n'
-            gpx += f'        <time>{point[time_key]}</time>\n'
-            gpx += '      </trkpt>\n'
-            previous_longitude = longitude
+                # Start new segment
+                current_segment = [tracks[i]]
+                segment_count += 1
+            else:
+                current_segment.append(tracks[i])
 
-        if tracks:
+        # Write the last segment if it's not empty
+        if current_segment:
+            gpx += '    <trkseg>\n'
+            for point in current_segment:
+                gpx += f'      <trkpt lat="{point["latitude"]}" lon="{point["longitude"]}">\n'
+                gpx += f'        <time>{point[time_key]}</time>\n'
+                gpx += '      </trkpt>\n'
             gpx += '    </trkseg>\n'
 
         gpx += '  </trk>\n'
@@ -174,6 +195,16 @@ def save_track_as_gpx(filename, track_data, time_key='time'):
     print(f"Saved to {filename}")
 
 
+def _date_line_latitude(lon0, lat0, lon1, lat1):
+    """Latitude where the segment from (lon0, lat0) to (lon1, lat1) crosses the date line."""
+    # Shift lon1 by 360 so the segment is continuous across the date line.
+    lon1 = lon1 + 360 if lon0 > 0 else lon1 - 360
+    seam = 180 if lon0 > 0 else -180
+    if lon1 == lon0:
+        return lat0
+    return lat0 + (lat1 - lat0) * (seam - lon0) / (lon1 - lon0)
+
+
 def save_track_as_geojson(filename, track_data, time_key='time'):
     """Convert and save track data as GeoJSON, handling meridian crossing."""
     features = []
@@ -182,23 +213,34 @@ def save_track_as_geojson(filename, track_data, time_key='time'):
         line_segments = []
         current_segment = []
 
-        for point in tracks:
-            lon = float(point['longitude'])
-            lat = float(point['latitude'])
-            if current_segment:
-                previous_lon, previous_lat = current_segment[-1]
-                if abs(lon - previous_lon) > 180:
-                    boundary = 180 if previous_lon > 0 else -180
-                    before = abs(boundary - previous_lon)
-                    after = abs(lon + boundary)
-                    # Distances on each side determine the latitude at the cut.
-                    # Both distances are zero when the flight lies on the date line.
-                    crossing_lat = previous_lat
-                    if before + after:
-                        crossing_lat += (lat - previous_lat) * before / (before + after)
-                    current_segment.append([boundary, crossing_lat])
-                    line_segments.append(current_segment)
-                    current_segment = [[-boundary, crossing_lat]]
+        for i in range(len(tracks)):
+            lon = float(tracks[i]['longitude'])
+            lat = float(tracks[i]['latitude'])
+
+            if not current_segment:
+                current_segment.append([lon, lat])
+                continue
+
+            prev_lon, prev_lat = current_segment[-1]
+
+            if abs(lon - prev_lon) > 180:
+                if not (prev_lon < 0 < lon or lon < 0 < prev_lon):
+                    continue
+                seam = 180 if prev_lon > 0 else -180
+                if lon == -seam:
+                    # A point on the date line can stay in the current segment.
+                    lon = seam
+                else:
+                    crossing_lat = prev_lat
+                    if prev_lon != seam:
+                        crossing_lat = _date_line_latitude(prev_lon, prev_lat, lon, lat)
+                        current_segment.append([seam, crossing_lat])
+
+                    # A segment that started on the date line may have no length yet.
+                    if any(point != current_segment[0] for point in current_segment):
+                        line_segments.append(current_segment)
+                    current_segment = [[-seam, crossing_lat]]
+
             current_segment.append([lon, lat])
 
         # Add the last segment if it's not empty
