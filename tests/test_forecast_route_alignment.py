@@ -39,17 +39,18 @@ def test_point_model_aliases_do_not_replace_an_explicit_other_model(model, path)
     assert result is response
 
 
-@pytest.mark.parametrize('model', ['gfs', 'ecmwf-det', 'wm6'])
-@pytest.mark.parametrize('function,arguments,suffix', [
-    (api.get_tropical_cyclone, ('AL012026',), '/AL012026'),
-    (api.get_tropical_cyclone_index, (), '/index'),
-    (api.get_tropical_cyclone_init_times, ('AL012026',), '/AL012026/init_times'),
+@pytest.mark.parametrize('model', ['gfs', 'ecmwf-det', 'ifs', 'wm', 'wm6'])
+@pytest.mark.parametrize('function,args', [
+    (api.get_tropical_cyclones, ()),
+    (api.get_tropical_cyclone, ('AL012026',)),
+    (api.get_tropical_cyclone_index, ()),
+    (api.get_tropical_cyclone_init_times, ('AL012026',)),
+    (api.get_calculation_times_tropical_cyclones, ()),
 ])
-def test_explicit_other_tc_models_keep_their_route(function, arguments, suffix, model):
-    response = {'tropical_cyclones': {}, 'available': [], 'metadata': {'future': None}}
-    with patch.object(api, 'make_api_request', return_value=response) as request:
-        assert function(*arguments, model=model) is response
-    assert request.call_args.args[0] == api.FORECASTS_API_BASE_URL + '/' + model + '/tropical_cyclones' + suffix
+def test_unsupported_cyclone_model_fails_before_request(model, function, args):
+    with patch.object(api, 'make_api_request') as request, pytest.raises(ValueError, match='wm-6'):
+        function(*args, model=model)
+    request.assert_not_called()
 
 
 def test_conditions_other_model_is_not_silently_changed():

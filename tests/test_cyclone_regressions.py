@@ -1,4 +1,4 @@
-"""Keep legacy TC routes and unmatched tracker exports working without live calls."""
+"""Test published cyclone queries and track exports without live calls."""
 import copy
 import csv
 import json
@@ -41,26 +41,21 @@ def test_default_model_uses_current_tracker_and_preserves_response(interface, in
     assert json.loads(output_path.read_text()) == response
 
 
-@pytest.mark.parametrize('model,basin,expected', [
-    ('wm-6', 'NA', 'AL'), ('wm-6', 'AL', 'AL'), ('wm-6', 'CP', 'CP'),
-    ('gfs', 'NA', 'NA'), ('gfs', 'AL', 'NA'), ('ecmwf-det', 'NA', 'NA'),
-    ('wm', 'NA', 'NA'), ('wm6', 'NA', 'NA'),
+@pytest.mark.parametrize('command', [
+    ['tropical_cyclones', '--model', 'gfs'],
+    ['calculation_times', 'tropical_cyclones', '--model', 'ecmwf-det'],
 ])
-def test_basin_matches_the_gateway_route(model, basin, expected):
-    with patch.object(api, 'make_api_request', return_value={}) as request:
-        api.get_tropical_cyclones(model=model, basin=basin)
-    assert request.call_args.kwargs['params']['basin'] == expected
-
-
-def test_legacy_route_rejects_unsupported_central_pacific_before_request():
-    with patch.object(api, 'make_api_request') as request, pytest.raises(ValueError, match='basin'):
-        api.get_tropical_cyclones(model='gfs', basin='CP')
+def test_cli_rejects_unsupported_cyclone_model(command, capsys):
+    with patch('sys.argv', ['windborne', *command]), patch.object(api, 'make_api_request') as request:
+        with pytest.raises(SystemExit) as error:
+            cli.main()
+    assert error.value.code == 2
+    assert 'wm-6' in capsys.readouterr().err
     request.assert_not_called()
 
 
-@pytest.mark.parametrize('model', ['gfs', 'ecmwf-det', 'wm', 'wm6', 'wm-6'])
 @pytest.mark.parametrize('extension', [None, 'json', 'geojson'])
-def test_explicit_geojson_uses_legacy_extension_route_or_new_tracker_format(model, extension, tmp_path):
+def test_explicit_geojson_uses_current_tracker_format(extension, tmp_path):
     native_geojson = {
         'type': 'FeatureCollection',
         'features': [{'type': 'Feature', 'properties': {'id': 'storm'},
@@ -68,58 +63,44 @@ def test_explicit_geojson_uses_legacy_extension_route_or_new_tracker_format(mode
         'initialization_time': '2026-10-12T00:00:00Z',
     }
 
-    def gateway_response(url, params):
-        if model == 'wm-6' and params['format'] == 'geojson':
-            assert url.endswith('/weather/v1/events/tropical_cyclones')
-            return native_geojson
-        # The legacy extensionless route proxies to /tcs/{model}.json, whose
-        # path format overrides a format=geojson query parameter in Rails.
-        if url.endswith('.geojson'):
-            return native_geojson
-        return {'storm': [{'latitude': 20, 'longitude': -60}]}
-
     output_path = tmp_path / f'cyclones.{extension}' if extension else None
-    with patch.object(api, 'make_api_request', side_effect=gateway_response) as request:
-        result = api.get_tropical_cyclones(model=model, format='geojson',
+    with patch.object(api, 'make_api_request', return_value=native_geojson) as request:
+        result = api.get_tropical_cyclones(format='geojson',
                                           output_file=str(output_path) if output_path else None)
     request.assert_called_once()
+    assert request.call_args.args == (api.API_BASE_URL + '/weather/v1/events/tropical_cyclones',)
+    assert request.call_args.kwargs['params']['format'] == 'geojson'
     assert request.call_args.kwargs['params']['include_details'] == ('true' if extension == 'geojson' else 'false')
     assert result is native_geojson
     if output_path:
         assert json.loads(output_path.read_text()) == native_geojson
 
 
-@pytest.mark.parametrize('model', ['gfs', 'ecmwf-det', 'wm', 'wm6', 'wm-6'])
 @pytest.mark.parametrize('format_options', [{}, {'format': 'json'}], ids=['default', 'explicit-json'])
-def test_geojson_filename_preserves_json_return_and_exports_tracks(model, format_options, tmp_path):
+def test_geojson_filename_preserves_json_return_and_exports_tracks(format_options, tmp_path):
     track = [
         {'time': '2026-10-12T00:00:00Z', 'latitude': 20, 'longitude': -60},
         {'time': '2026-10-12T06:00:00Z', 'latitude': 21, 'longitude': -61},
     ]
-    response = {'AL012026': track}
-    if model == 'wm-6':
-        response = {
-            'initialization_time': '2026-10-12T00:00:00Z',
-            'tropical_cyclones': {'AL012026': {'path': [
-                {'valid_at': point['time'], 'latitude': point['latitude'], 'longitude': point['longitude']}
-                for point in track
-            ], 'storm_name': 'Fixture'}},
-            'total': 1,
-        }
+    response = {
+        'initialization_time': '2026-10-12T00:00:00Z',
+        'tropical_cyclones': {'AL012026': {'path': [
+            {'valid_at': point['time'], 'latitude': point['latitude'], 'longitude': point['longitude']}
+            for point in track
+        ], 'storm_name': 'Fixture'}},
+        'total': 1,
+    }
     original = copy.deepcopy(response)
     output_path = tmp_path / 'cyclones.GEOJSON'
     with patch.object(api, 'make_api_request', return_value=response) as request:
-        result = api.get_tropical_cyclones(model=model, output_file=str(output_path), **format_options)
+        result = api.get_tropical_cyclones(output_file=str(output_path), **format_options)
     request.assert_called_once()
-    expected_path = '/weather/v1/events/tropical_cyclones' if model == 'wm-6' else f'/forecasts/v1/{model}/tropical_cyclones'
+    expected_path = '/weather/v1/events/tropical_cyclones'
     assert request.call_args.args[0] == api.API_BASE_URL + expected_path
     assert request.call_args.kwargs['params']['format'] == 'json'
     assert request.call_args.kwargs['params']['include_details'] == 'true'
     assert result is response
     assert response == original
-    if model != 'wm-6':
-        # Existing callers can continue indexing the returned storm map after export.
-        assert result['AL012026'] is track
     saved = json.loads(output_path.read_text())
     assert saved == {
         'type': 'FeatureCollection',
@@ -131,13 +112,11 @@ def test_geojson_filename_preserves_json_return_and_exports_tracks(model, format
     }
 
 
-@pytest.mark.parametrize('model,response', [
-    ('gfs', {}), ('wm-6', {'tropical_cyclones': {}, 'total': 0}),
-])
-def test_empty_json_list_exports_empty_geojson_without_changing_return(model, response, tmp_path):
+def test_empty_json_list_exports_empty_geojson_without_changing_return(tmp_path):
+    response = {'tropical_cyclones': {}, 'total': 0}
     output_path = tmp_path / 'empty.geojson'
     with patch.object(api, 'make_api_request', return_value=response):
-        assert api.get_tropical_cyclones(model=model, output_file=str(output_path)) is response
+        assert api.get_tropical_cyclones(output_file=str(output_path)) is response
     assert json.loads(output_path.read_text()) == {'type': 'FeatureCollection', 'features': []}
 
 

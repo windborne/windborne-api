@@ -1,5 +1,11 @@
 # Release notes
 
+## 2.3.2
+
+- Tropical cyclone queries in Python and the CLI now support only WM-6. Omit
+  the model or pass `wm-6` explicitly. Requests for legacy GFS and ECMWF
+  deterministic cyclone tracks now raise a model error before contacting the API.
+
 ## 2.3.1
 
 - GPX flight path exports preserve transmission times when a flight crosses the date line.

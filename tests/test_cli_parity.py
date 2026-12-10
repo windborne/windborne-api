@@ -177,10 +177,6 @@ class CliParityTests(unittest.TestCase):
             {'valid_at': '2026-07-25T00:00:00Z', 'latitude': 21.0, 'longitude': -111.0},
         ]
         cases = [
-            ('legacy list', [], ['--model', 'gfs'], '/forecasts/v1/gfs/tropical_cyclones',
-             {'EP072026': [dict(time=point['valid_at'], latitude=point['latitude'],
-                               longitude=point['longitude']) for point in track]},
-             'EP072026', 'include_details'),
             ('current list', [], ['--model', 'wm-6'], '/weather/v1/events/tropical_cyclones',
              {'initialization_time': '2026-07-24T18:00:00Z',
               'tropical_cyclones': {'EP072026': {'path': track}}},
@@ -234,7 +230,6 @@ class CliParityTests(unittest.TestCase):
             ],
         }
         cases = [
-            ('legacy list', [], ['--model', 'gfs'], '/forecasts/v1/gfs/tropical_cyclones.geojson'),
             ('current list', [], ['--model', 'wm-6'], '/weather/v1/events/tropical_cyclones'),
             ('detail', ['detail', 'EP072026'], ['--model', 'wm-6', '--include-cones'],
              '/weather/v1/events/tropical_cyclones/EP072026'),
