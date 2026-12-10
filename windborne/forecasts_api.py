@@ -496,29 +496,28 @@ def _tropical_cyclone_basin(basin):
     return basin
 
 
+def _cyclones_by_id(response):
+    if 'tropical_cyclones' in response:
+        return response['tropical_cyclones']
+    return {response['tropical_cyclone_id']: response}
+
+
 def _tropical_cyclone_tracks(response):
-    """Adapt current envelopes and legacy ID-to-track maps to file exporters."""
+    """Collect exportable tracks from a cyclone list or detail response."""
     is_list_response = 'tropical_cyclones' in response
-    if is_list_response:
-        cyclones = response['tropical_cyclones']
-    elif 'tropical_cyclone_id' in response:
-        cyclones = {response['tropical_cyclone_id']: response}
-    else:
-        cyclones = response
     tracks = {}
     empty_paths = []
-    for cyclone_id, cyclone in cyclones.items():
+    for cyclone_id, cyclone in _cyclones_by_id(response).items():
         # A listed cyclone can legitimately have no predicted track. Only an
         # explicit empty list has this meaning; absent detail is still an error.
-        if is_list_response and isinstance(cyclone, dict) and cyclone.get('path') == []:
+        if is_list_response and cyclone.get('path') == []:
             empty_paths.append(cyclone_id)
             continue
-        path = cyclone if isinstance(cyclone, list) else cyclone.get('path') or cyclone.get('mean_path')
+        path = cyclone.get('path') or cyclone.get('mean_path')
         if path:
             paths = [(cyclone_id, path)]
         else:
-            members = cyclone.get('members_path', []) if isinstance(cyclone, dict) else []
-            members = [member for member in members if member.get('path')]
+            members = [member for member in cyclone.get('members_path', []) if member.get('path')]
             if not members:
                 raise ValueError(f'No track points available for {cyclone_id}; request include_members=True for unmatched cyclones.')
             # Unmatched cyclones have one member path. Keep that cyclone's ID;
@@ -563,24 +562,16 @@ def _print_tropical_cyclone_response(response):
         return
     if 'initialization_time' in response:
         print('Tropical Cyclones for initialization time:', response['initialization_time'])
-    if 'tropical_cyclones' in response:
-        cyclones = response['tropical_cyclones']
-    elif 'tropical_cyclone_id' in response:
-        cyclones = {response['tropical_cyclone_id']: response}
-    else:
-        cyclones = response
+    cyclones = _cyclones_by_id(response)
     if not cyclones:
         print('No tropical cyclones for this request.')
     for cyclone_id, cyclone in cyclones.items():
         print(f'\nCyclone ID: {cyclone_id}')
-        if isinstance(cyclone, list):
-            print_table(cyclone, keys=['time', 'latitude', 'longitude'], headers=['Time', 'Latitude', 'Longitude'])
-        else:
-            print_table([cyclone], keys=['storm_name', 'start_time', 'end_time', 'max_wind_kt', 'min_mslp_hpa'],
-                        headers=['Storm', 'Start', 'End', 'Max wind (kt)', 'Min pressure (hPa)'])
-            path = cyclone.get('path', cyclone.get('mean_path', []))
-            if path:
-                print_table(path, keys=['valid_at', 'latitude', 'longitude'], headers=['Time', 'Latitude', 'Longitude'])
+        print_table([cyclone], keys=['storm_name', 'start_time', 'end_time', 'max_wind_kt', 'min_mslp_hpa'],
+                    headers=['Storm', 'Start', 'End', 'Max wind (kt)', 'Min pressure (hPa)'])
+        path = cyclone.get('path', cyclone.get('mean_path', []))
+        if path:
+            print_table(path, keys=['valid_at', 'latitude', 'longitude'], headers=['Time', 'Latitude', 'Longitude'])
 
 
 def get_tropical_cyclones(initialization_time=None, basin=None, output_file=None, print_response=False, model='wm-6', include_details=False, include_unofficial_ids=False, format='json'):
@@ -588,7 +579,7 @@ def get_tropical_cyclones(initialization_time=None, basin=None, output_file=None
 
     model must be 'wm-6' (the default). initialization_time defaults
     to the latest published run. basin accepts AL, EP, CP, WP, NI, SI, AU, SP, and the
-    legacy alias NA for AL. For wm-6, include_details adds paths, landfalls and
+    legacy alias NA for AL. include_details adds paths, landfalls and
     cones; include_unofficial_ids includes unmatched member tracks. format is
     json or geojson. Existing positional arguments retain their order.
 
